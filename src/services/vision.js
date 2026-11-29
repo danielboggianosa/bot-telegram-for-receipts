@@ -52,9 +52,10 @@ async function readReceipt(image, caption, categories) {
         }],
         response_format: { type: 'json_object' },
         max_completion_tokens: config.openAi.maxTokens,
-        temperature: config.openAi.temperature,
     });
-    return JSON.parse(response.choices[0].message.content);
+    const [{ finish_reason: reason, message }] = response.choices;
+    if (reason === 'length') throw new Error('Respuesta de OpenAI incompleta: aumenta OPENAI_MAX_TOKENS');
+    return JSON.parse(message.content);
 }
 
 module.exports = { readReceipt, buildPrompt };

@@ -26,8 +26,7 @@ const config = {
     openAi: {
         apiKey: env.OPENAI_SECRET,
         model: env.OPENAI_MODEL || 'gpt-4o-mini',
-        temperature: Number(env.OPENAI_TEMPERATURE) || 0,
-        maxTokens: Number(env.OPENAI_MAX_TOKENS) || 2000,
+        maxTokens: Number(env.OPENAI_MAX_TOKENS) || 8000,
     },
 };
 
