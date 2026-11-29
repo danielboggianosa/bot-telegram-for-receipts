@@ -28,6 +28,7 @@ Bot de Telegram que lee fotos de comprobantes y panel web para cuentas, movimien
 - Al editar un gasto o ingreso se puede dividir entre varias categorías. Sigue siendo un solo movimiento; cada categoría y su presupuesto reciben solo su parte.
 - **Tokens** muestra el consumo que informa OpenAI en cada llamada, por comprobante, por mes y global. Solo mide desde que existe esta función.
 - En **Movimientos**, «Comprobante» muestra la foto, el texto extraído y sus tokens. El servidor lee la imagen de S3, así que el usuario IAM necesita `s3:GetObject` sobre `recibos/*` además de `s3:PutObject`.
+- Los campos de monto de un movimiento aceptan operaciones: `3+4+5` queda en 12.00 (también `-`, `*` y `/`). En celular hay un botón **+**. Los decimales van con punto.
 - El bot avisa al llegar al 80 % de un presupuesto y al superarlo.
 - Los recibos de la versión anterior se importan desde **Movimientos** como pendientes. Haz antes una copia de la base de datos.
 

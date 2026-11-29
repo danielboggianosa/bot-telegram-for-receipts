@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { api, byId, money, toCents, todayDate, useData } from '../lib';
+import { api, byId, money, todayDate, useData } from '../lib';
+import AmountInput from '../AmountInput';
+import { amountToCents } from '../amount';
 import ReceiptViewer, { ReceiptDetail } from './ReceiptViewer';
 import SplitEditor, { hasEmptyRows, splitRow, unassigned } from './SplitEditor';
 import { CategoryCell, Field, Icon, Modal, NewButton, RowAction, Status, formValues, useAction } from '../ui';
@@ -20,7 +22,8 @@ function Editor({ initial, accounts, categories, onSave, onCancel }) {
   const [rows, setRows] = useState(() => (initial?.splits?.length
     ? initial.splits.map((s) => splitRow(s.categoryId, (s.amount / 100).toFixed(2)))
     : null));
-  const total = toCents(amount) || 0;
+  const total = Math.max(0, amountToCents(amount) || 0);
+  const [received, setReceived] = useState(initial?.toAmount ? String(initial.toAmount / 100) : '');
   const split = type !== 'transfer' && rows;
   const incomplete = split && (total <= 0 || hasEmptyRows(rows) || unassigned(rows, total) !== 0);
   const ownCategories = categories.filter((c) => c.kind === type);
@@ -53,9 +56,9 @@ function Editor({ initial, accounts, categories, onSave, onCancel }) {
       currency: effective,
       accountId: accountId || null,
       toAccountId: type === 'transfer' ? toAccountId || null : null,
-      toAmount: crossCurrency ? toCents(values.toAmount) : null,
+      toAmount: crossCurrency ? amountToCents(received) : null,
       categoryId: split || type === 'transfer' ? null : categoryId || null,
-      splits: split ? rows.map((r) => ({ categoryId: r.categoryId, amount: toCents(r.amount) })) : [],
+      splits: split ? rows.map((r) => ({ categoryId: r.categoryId, amount: amountToCents(r.amount) })) : [],
       merchant: values.merchant || '',
       note: values.note || '',
     });
@@ -67,7 +70,7 @@ function Editor({ initial, accounts, categories, onSave, onCancel }) {
         {Object.entries(TYPES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
       </select></Field>
       <Field label="Fecha"><input name="date" type="date" required defaultValue={initial?.date || todayDate()} /></Field>
-      <Field label="Monto"><input name="amount" type="number" inputMode="decimal" step="0.01" min="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+      <div className="field"><span>Monto</span><AmountInput label="Monto" value={amount} onChange={setAmount} currency={effective} /></div>
       <Field label={type === 'transfer' ? 'Cuenta de origen' : 'Cuenta'}>
         <select value={accountId} required={type === 'transfer'} onChange={(e) => setAccountId(e.target.value)}>
           <option value="">Sin cuenta</option>{options(selectable(initial?.accountId))}
@@ -83,7 +86,7 @@ function Editor({ initial, accounts, categories, onSave, onCancel }) {
           {ownCategories.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
         </select></Field>
       )}
-      {crossCurrency && <Field label={`Monto recibido (${target.currency})`}><input name="toAmount" type="number" step="0.01" min="0.01" required defaultValue={initial?.toAmount ? initial.toAmount / 100 : ''} /></Field>}
+      {crossCurrency && <div className="field"><span>Monto recibido ({target.currency})</span><AmountInput label="Monto recibido" value={received} onChange={setReceived} currency={target.currency} /></div>}
       <Field label="Comercio o persona"><input name="merchant" maxLength="200" defaultValue={initial?.merchant} /></Field>
       <Field label="Nota"><input name="note" maxLength="500" defaultValue={initial?.note} /></Field>
       {type !== 'transfer' && (split ? (

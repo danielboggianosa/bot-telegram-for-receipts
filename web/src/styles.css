@@ -124,7 +124,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .wide, .split { grid-column: 1 / -1; }
 .split { margin: 0; min-width: 0; padding: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--gray-100); display: flex; flex-direction: column; gap: 0.6rem; }
 .split legend { padding: 0 0.35rem; font-size: 0.8rem; font-weight: 800; color: var(--link); }
-.split-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 9rem) 2.25rem 2.25rem; gap: 0.4rem; align-items: center; }
+.split-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 12rem) 2.25rem 2.25rem; gap: 0.4rem; align-items: center; }
 .split-row button.link { min-height: 2.5rem; }
 .split-status { margin: 0; font-weight: 700; color: var(--danger-text); }
 .split-status.ok { color: var(--success-text); }
@@ -148,6 +148,17 @@ td { vertical-align: middle; }
 .row-action.danger:hover { background: var(--danger-text); border-color: var(--danger-text); color: #fff; }
 .row-action.ok { background: var(--success-text); border-color: var(--success-text); color: #fff; }
 .row-action span { display: none; }
+
+/* Montos con operaciones */
+.amount { display: flex; flex-direction: column; min-width: 0; }
+.field .amount span { font-size: inherit; font-weight: inherit; color: inherit; }
+.amount-box { display: flex; }
+.amount-box input { flex: 1; min-width: 0; width: 100%; border-radius: var(--radius) 0 0 var(--radius); }
+.amount-box .plus { flex: 0 0 2.75rem; padding: 0; border-radius: 0 var(--radius) var(--radius) 0; font-size: 1.25rem; }
+.field .amount .amount-hint, .amount .amount-hint { font-size: 0.8rem; font-weight: 700; color: var(--success-text); }
+.field .amount .amount-hint.error, .amount .amount-hint.error { color: var(--danger-text); }
+.amount-hint:empty { display: none; }
+.split-row { align-items: start; }
 
 /* Comprobantes */
 .peek { margin-bottom: 1rem; }

@@ -120,6 +120,16 @@ test('CSV: escapa separadores y neutraliza fórmulas, sin tocar números negativ
     assert.equal(csv, '\uFEFFa,b\r\n"\'=HYPERLINK(""x"")",-5\r\n"uno, ""dos""\nsalto",\r\n');
 });
 
+test('calculadora de montos del panel', async () => {
+    const { amountToCents } = await import('../web/src/amount.js');
+    const cases = { '3+4+5': 1200, ' 10.50 + 0.1+0.2 ': 1080, '1,200+300.5': 150050, '3*4.5+1': 1450, '2 x 3': 600,
+        '10/4': 250, '20-5': 1500, '5-8': -300, '12': 1200, '.5': 50 };
+    for (const [text, cents] of Object.entries(cases)) assert.equal(amountToCents(text), cents, text);
+    for (const text of ['', '3+', '+3', '3,50', '3++4', 'abc', '1/0', '0/0', '2**3', '(1+2)', 'alert(1)', '1e5']) {
+        assert.equal(amountToCents(text), null, text);
+    }
+});
+
 test('presupuestos separan moneda, mes y estado', () => {
     const [progress] = budgetProgress(
         [{ _id: '1', categoryId: 'food', currency: 'PEN', amount: 1000 }],

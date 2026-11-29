@@ -1,9 +1,11 @@
-import { money, toCents } from '../lib';
+import AmountInput from '../AmountInput';
+import { amountToCents } from '../amount';
+import { money } from '../lib';
 import { Icon } from '../ui';
 
 let nextRow = 0;
 export const splitRow = (categoryId = '', amount = '') => ({ id: nextRow++, categoryId, amount });
-const cents = (value) => toCents(value) || 0;
+const cents = (value) => Math.max(0, amountToCents(value) || 0);
 const decimal = (value) => (value / 100).toFixed(2);
 
 // `total` en céntimos. Devuelve lo que falta asignar (negativo si sobra).
@@ -30,8 +32,8 @@ export default function SplitEditor({ rows, onChange, categories, total, currenc
             {categories.filter((c) => c._id === row.categoryId || !used.has(c._id))
               .map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
           </select>
-          <input aria-label={`Monto ${index + 1}`} type="number" inputMode="decimal" step="0.01" min="0.01" required
-            placeholder="Monto" value={row.amount} onChange={(e) => update(row.id, { amount: e.target.value })} />
+          <AmountInput label={`Monto ${index + 1}`} placeholder="Monto" value={row.amount} currency={currency}
+            onChange={(amount) => update(row.id, { amount })} />
           <button type="button" className="link" title="Asignar el resto aquí" aria-label={`Asignar el resto a la fila ${index + 1}`}
             disabled={pending === 0 || cents(row.amount) + pending <= 0} onClick={() => fill(row)}><Icon name="wand-magic-sparkles" /></button>
           <button type="button" className="link danger" aria-label={`Quitar fila ${index + 1}`} disabled={rows.length <= 2}
