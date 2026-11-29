@@ -1,13 +1,21 @@
-version: "2.1"
-
 services:
   recibos.bot:
-    labels:
-      svc: "recibos.bot"
-    restart: always
     container_name: recibos.bot
-    build:
-      context: ./
-      dockerfile: ./Dockerfile
+    build: .
+    restart: always
+    env_file: .env
     ports:
-      - "3000"
+      # Solo accesible desde este equipo. Para exponerlo, usa un proxy con HTTPS.
+      - "127.0.0.1:3000:3000"
+
+  # Base de datos local opcional: docker compose --profile local up
+  # y MONGODB_URI=mongodb://mongo:27017/finanzas en .env
+  mongo:
+    image: mongo:8
+    profiles: [local]
+    restart: always
+    volumes:
+      - mongo-data:/data/db
+
+volumes:
+  mongo-data:

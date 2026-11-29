@@ -1,7 +1,17 @@
-FROM node:20-alpine3.19
+FROM node:26-alpine AS web
+WORKDIR /web
+COPY web/package*.json ./
+RUN npm ci
+COPY web/ ./
+RUN npm run build
+
+FROM node:26-alpine
 WORKDIR /app
-RUN mkdir .temp
-COPY package*.json /app/
-RUN npm install
-COPY . /app/
-CMD [ "npm", "start" ]
+ENV NODE_ENV=production
+COPY package*.json ./
+RUN npm ci --omit=dev
+COPY src ./src
+COPY --from=web /web/dist ./web/dist
+USER node
+EXPOSE 3000
+CMD ["node", "src/index.js"]

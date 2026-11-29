@@ -1,0 +1,54 @@
+import { api, byId, money, toCents, useData } from '../lib';
+import { Bar, Field, Status, formValues, useAction } from '../ui';
+
+export default function Budgets({ month }) {
+  const { data, error, reload } = useData([`/budgets?month=${month}`, '/categories']);
+  const [run, actionError] = useAction();
+  if (!data) return <Status error={error} />;
+  const [budgets, categories] = data;
+  const names = byId(categories);
+
+  const save = (event) => {
+    const form = event.currentTarget;
+    const values = formValues(event);
+    run(async () => {
+      await api('/budgets', { method: 'PUT', body: { ...values, amount: toCents(values.amount) } });
+      form.reset();
+      reload();
+    });
+  };
+  const remove = (id) => window.confirm('¿Eliminar este presupuesto?') && run(async () => {
+    await api(`/budgets/${id}`, { method: 'DELETE' });
+    reload();
+  });
+
+  return (
+    <>
+      {actionError}
+      <section className="card">
+        <h2>Avance de {month}</h2>
+        {!budgets.length && <p className="muted">Aún no hay presupuestos.</p>}
+        {budgets.map((b) => (
+          <div className="row" key={b.id}>
+            <div>
+              <b>{names.get(b.categoryId)?.name} ({b.currency})</b>
+              <span>{money(b.spent, b.currency)} de {money(b.limit, b.currency)} · {b.remaining >= 0
+                ? `quedan ${money(b.remaining, b.currency)}` : `excedido en ${money(-b.remaining, b.currency)}`}
+                {' '}<button className="link danger" onClick={() => remove(b.id)}>Eliminar</button></span>
+            </div>
+            <Bar value={b.spent} max={b.limit} level={b.level} />
+          </div>
+        ))}
+      </section>
+      <form className="card grid" onSubmit={save}>
+        <h2>Crear o cambiar presupuesto mensual</h2>
+        <Field label="Categoría"><select name="categoryId" required>
+          {categories.filter((c) => c.kind === 'expense').map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
+        </select></Field>
+        <Field label="Moneda"><select name="currency"><option>PEN</option><option>USD</option></select></Field>
+        <Field label="Monto mensual"><input name="amount" type="number" step="0.01" min="0.01" required /></Field>
+        <div className="actions"><button>Guardar</button></div>
+      </form>
+    </>
+  );
+}

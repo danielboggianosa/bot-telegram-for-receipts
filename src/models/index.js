@@ -1,0 +1,93 @@
+const mongoose = require('mongoose');
+const { CURRENCIES } = require('../domain/money');
+
+const { Schema } = mongoose;
+const ref = (model) => ({ type: Schema.Types.ObjectId, ref: model, default: null });
+const currency = { type: String, enum: CURRENCIES, required: true };
+
+const Account = mongoose.model('Account', new Schema({
+    name: { type: String, required: true, trim: true, maxlength: 60 },
+    kind: { type: String, enum: ['cash', 'bank', 'card', 'wallet'], required: true },
+    currency,
+    initialBalance: { type: Number, default: 0 },
+    last4: { type: String, default: '', match: /^(\d{4})?$/ },
+    paymentMethods: [String],
+    archived: { type: Boolean, default: false },
+}, { timestamps: true }));
+
+const Category = mongoose.model('Category', new Schema({
+    name: { type: String, required: true, unique: true, trim: true, maxlength: 60 },
+    kind: { type: String, enum: ['expense', 'income'], default: 'expense' },
+}));
+
+const transactionSchema = new Schema({
+    type: { type: String, required: true },
+    status: { type: String, default: 'confirmed' },
+    date: { type: String, required: true, index: true },
+    amount: { type: Number, required: true },
+    currency,
+    accountId: ref('Account'),
+    toAccountId: ref('Account'),
+    toAmount: { type: Number, default: null },
+    categoryId: ref('Category'),
+    merchant: { type: String, default: '', maxlength: 200 },
+    note: { type: String, default: '', maxlength: 500 },
+    receiptId: { type: String },
+    createdBy: { type: Number, default: null },
+}, { timestamps: true });
+transactionSchema.index({ receiptId: 1 }, { unique: true, sparse: true });
+const Transaction = mongoose.model('Transaction', transactionSchema);
+
+// Presupuesto mensual: se aplica a todos los meses.
+const budgetSchema = new Schema({
+    categoryId: { ...ref('Category'), required: true },
+    currency,
+    amount: { type: Number, required: true, min: 1 },
+});
+budgetSchema.index({ categoryId: 1, currency: 1 }, { unique: true });
+const Budget = mongoose.model('Budget', budgetSchema);
+
+const text = (...names) => Object.fromEntries(names.map((n) => [n, String]));
+const decimal = (...names) => Object.fromEntries(names.map((n) => [n, Schema.Types.Decimal128]));
+
+// Usa la misma colección que la versión anterior, así que los recibos existentes siguen sirviendo.
+const Receipt = mongoose.model('Receipt', new Schema({
+    id: { type: String, required: true, unique: true },
+    store: text('name', 'address', 'city', 'country', 'telephone'),
+    invoice: text('invoice_type', 'number', 'issue_date', 'issue_time'),
+    items: [{
+        ...text('code', 'sku', 'description', 'imei_series'),
+        quantity: Number,
+        ...decimal('unit_price', 'discount', 'total'),
+    }],
+    totals: decimal('free_operations', 'exempt_operations', 'net_tax', 'total_discounts', 'total_discount',
+        'subtotal', 'taxable_operations', 'sale_value', 'igv', 'total_sale'),
+    payment: { ...text('method', 'card', 'currency', 'amount_in_words'), ...decimal('amount') },
+    cashier: text('register_number', 'attendant'),
+    client: text('ruc', 'name', 'address', 'email'),
+    return_policy: text('timeframe', 'condition', 'restrictions'),
+    website: String,
+    warranty_policy: text('cellphones_electric_vehicles', 'accessories', 'power_banks_tv_box_others',
+        'bluetooth_headphones', 'cables_wired_headphones', 'return_period', 'money_return'),
+    document_details: text('document_type', 'document_number', 'document_date'),
+    category: String,
+    subcategory: String,
+    data_in_text: String,
+    image_key: { type: String, default: null },
+    createdAt: { type: Date, default: Date.now },
+    chat: { id: Number, first_name: String, last_name: String, username: String, type: { type: String } },
+}));
+
+const DEFAULT_CATEGORIES = {
+    expense: ['Alimentación', 'Restaurantes', 'Transporte', 'Vivienda', 'Servicios', 'Salud', 'Educación',
+        'Ropa', 'Entretenimiento', 'Tecnología', 'Otros'],
+    income: ['Sueldo', 'Otros ingresos'],
+};
+
+async function seedCategories() {
+    if (await Category.exists({})) return;
+    await Category.insertMany(Object.entries(DEFAULT_CATEGORIES)
+        .flatMap(([kind, names]) => names.map((name) => ({ name, kind }))));
+}
+
+module.exports = { Account, Category, Transaction, Budget, Receipt, seedCategories };
