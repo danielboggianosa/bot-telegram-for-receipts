@@ -5,7 +5,8 @@ const { validateTransaction } = require('../src/domain/validation');
 const { parseUsage, usageReport } = require('../src/domain/usage');
 const { toCsv } = require('../src/domain/csv');
 const { recurringReport, matchRecurring } = require('../src/domain/recurring');
-const { isDate, addMonths, periodsOverlap } = require('../src/domain/dates');
+const { budgetCycle, countdown, periodsOverlap, toDated } = require('../src/domain/cycle');
+const { isDate, addMonths } = require('../src/domain/dates');
 const { normalizeReceipt, receiptTotalCents, isAmbiguousPayment, matchAccount } = require('../src/domain/receipt');
 const { accountBalances, accountStatement, creditStatus, budgetProgress, analyze } = require('../src/domain/finance');
 
@@ -174,18 +175,65 @@ test('los recurrentes se suman a lo proyectado', () => {
     assert.equal(progress.length, 4);
 });
 
-test('presupuestos con periodo: vigencia por mes y cruces', () => {
-    const budget = (over) => ({ _id: 'x', categoryId: 'food', currency: 'PEN', amount: 1000, startMonth: null, endMonth: null, ...over });
-    const list = [budget({ _id: 'viejo', endMonth: '2026-10' }), budget({ _id: 'nuevo', amount: 1500, startMonth: '2026-11', endMonth: '2026-12' })];
-    const limit = (month) => budgetProgress(list, [], month).map((p) => [p.id, p.limit]);
-    assert.deepEqual(limit('2026-10'), [['viejo', 1000]]);
-    assert.deepEqual(limit('2026-11'), [['nuevo', 1500]]);
-    assert.deepEqual(limit('2026-12'), [['nuevo', 1500]]);
-    assert.deepEqual(limit('2027-01'), []);
-    assert.equal(periodsOverlap(list[0], list[1]), false);
-    assert.equal(periodsOverlap(budget(), list[1]), true);
-    assert.equal(periodsOverlap(budget({ startMonth: '2026-12' }), list[1]), true, 'comparten un mes');
-    assert.equal(periodsOverlap(budget({ startMonth: '2027-01' }), list[1]), false);
+test('ciclos por fecha: duración, mes corto, contador y fin', () => {
+    const cycle = (budget, month, today) => budgetCycle(budget, month, today);
+    const mid = { startDate: '2026-11-15', endDate: null };
+    assert.deepEqual(cycle(mid, '2026-11', '2026-11-29'), { start: '2026-11-15', end: '2026-12-14', days: 30, last: false });
+    assert.equal(cycle(mid, '2026-12').days, 31);
+    assert.deepEqual([cycle(mid, '2026-12', '2026-12-05').start, cycle(mid, '2026-12').start], ['2026-11-15', '2026-12-15']);
+    assert.equal(cycle(mid, '2026-10'), null);
+    assert.deepEqual([cycle({ startDate: '2026-01-31' }, '2026-01').end, cycle({ startDate: '2026-01-31' }, '2026-02').start,
+        cycle({ startDate: '2026-01-31' }, '2026-02').end], ['2026-02-27', '2026-02-28', '2026-03-30']);
+    assert.equal(cycle({}, '2026-11').days, 30);
+
+    const current = cycle(mid, '2026-11', '2026-11-29');
+    assert.deepEqual(countdown(current, '2026-11-29'), { phase: 'current', daysLeft: 16 });
+    assert.equal(countdown(current, '2026-12-14').daysLeft, 1);
+    assert.deepEqual(countdown(current, '2026-11-10'), { phase: 'upcoming', daysLeft: 5 });
+    assert.equal(countdown(current, '2026-12-15').phase, 'closed');
+
+    const ending = cycle({ startDate: '2026-11-15', endDate: '2026-11-20' }, '2026-11');
+    assert.deepEqual([ending.end, ending.days, ending.last], ['2026-11-20', 6, true]);
+    assert.equal(periodsOverlap({ endDate: '2026-11-14' }, mid), false);
+    assert.equal(periodsOverlap({ endDate: '2026-11-15' }, mid), true);
+    assert.deepEqual(toDated({ startMonth: '2026-11', endMonth: '2027-02' }), { startDate: '2026-11-01', endDate: '2027-02-28' });
+});
+
+test('cada presupuesto cuenta lo gastado y los recurrentes de su ciclo', () => {
+    const budget = { _id: 'b', categoryId: 'food', currency: 'PEN', amount: 1000, startDate: '2026-11-15', endDate: null };
+    const list = ['2026-11-14', '2026-11-15', '2026-12-14', '2026-12-15'].map((date, i) => tx({ date, amount: 10 ** i }));
+    const plan = { _id: 'p', name: 'Luz', categoryId: 'food', currency: 'PEN', amount: 300, day: 5, startMonth: '2026-01' };
+    const [line] = budgetProgress([budget], list, '2026-11', [plan], '2026-11-29');
+    assert.deepEqual([line.spent, line.base, line.recurring, line.limit], [110, 1000, 300, 1300]);
+    assert.equal(budgetProgress([budget], list, '2026-12', [], '2026-12-20')[0].spent, 1000);
+});
+
+test('ningún cobro recurrente se pierde ni se cuenta dos veces por los ciclos', () => {
+    const budget = (over) => ({ _id: 'b', categoryId: 'food', currency: 'PEN', amount: 1000, startDate: '2026-11-15', endDate: null, ...over });
+    const plan = (over) => ({ _id: 'p', name: 'Internet', categoryId: 'food', currency: 'PEN', amount: 100, day: 5, startMonth: '2026-01', ...over });
+    const summary = (lines) => lines.map((l) => [l.id, l.base, l.recurring, l.spent]);
+    const view = (budgets, month, today, list = []) => summary(budgetProgress(budgets, list, month, [plan()], today));
+
+    // Primer ciclo: el cobro del 5 de noviembre es anterior al presupuesto y va aparte.
+    const paid = [tx({ date: '2026-11-05', amount: 100, recurringId: 'p' }), tx({ date: '2026-11-06', amount: 999 })];
+    assert.deepEqual(view([budget()], '2026-11', '2026-11-29', paid), [['b', 1000, 100, 0], [null, 0, 100, 100]]);
+    // El mes siguiente no lo repite: el 5 de diciembre está en el primer ciclo y el 5 de enero en el segundo.
+    assert.deepEqual(view([budget()], '2026-12'), [['b', 1000, 100, 0]]);
+
+    // Presupuesto que viene de antes: el 5 de noviembre pertenece al ciclo de octubre.
+    const older = budget({ startDate: '2026-09-15' });
+    assert.deepEqual(view([older], '2026-11', '2026-11-29'), [['b', 1000, 100, 0]]);
+    // Si termina el 14 de noviembre, noviembre no vuelve a sumar lo que ya está en el ciclo de octubre.
+    const ended = budget({ startDate: '2026-09-15', endDate: '2026-11-14' });
+    assert.deepEqual(view([ended], '2026-10'), [['b', 1000, 100, 0]]);
+    assert.deepEqual(view([ended], '2026-11'), []);
+
+    // Hueco entre dos presupuestos: el cobro sin cobertura aparece aparte.
+    const gap = [budget({ _id: 'a', startDate: '2026-09-15', endDate: '2026-11-01' }), budget()];
+    assert.deepEqual(view(gap, '2026-11', '2026-11-29'), [['b', 1000, 100, 0], [null, 0, 100, 0]]);
+
+    // Presupuesto que aún no empieza, visto hoy: los cobros del mes siguen visibles.
+    assert.deepEqual(view([budget({ startDate: '2026-11-03' })], '2026-11', '2026-11-01'), [[null, 0, 100, 0]]);
 });
 
 test('presupuestos separan moneda, mes y estado', () => {

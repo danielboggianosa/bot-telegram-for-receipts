@@ -14,7 +14,8 @@ const { restoreBackup, previewBackup, BackupError } = require('../services/resto
 const { uploadImage } = require('../services/storage');
 const { accountBalances, accountStatement, creditStatus, budgetProgress, analyze } = require('../domain/finance');
 const { CURRENCIES } = require('../domain/money');
-const { isMonth, isDate, today, periodsOverlap } = require('../domain/dates');
+const { isMonth, isDate, today, addMonths } = require('../domain/dates');
+const { periodsOverlap, countdown } = require('../domain/cycle');
 const { ValidationError, check } = require('../domain/validation');
 const { createTransaction, updateTransaction, FIELDS } = require('../services/transactions');
 const { importExistingReceipts } = require('../services/receipts');
@@ -166,30 +167,34 @@ function createApp({ panelToken, timezone, backupDir = 'backups' }) {
     // Presupuestos
     api.get('/budgets', async (req, res) => {
         const month = monthOf(req);
+        const now = today(timezone);
+        // Un ciclo puede empezar el mes anterior o terminar el siguiente.
+        const range = { $gte: `${addMonths(month, -1)}-01`, $lte: `${addMonths(month, 1)}-31` };
         const [budgets, transactions, plans] = await Promise.all([
-            Budget.find().lean(), Transaction.find({ date: { $regex: `^${month}` } }).lean(), Recurring.find().lean(),
+            Budget.find().lean(), Transaction.find({ date: range }).lean(), Recurring.find().lean(),
         ]);
-        res.json(budgetProgress(budgets, transactions, month, plans));
+        res.json(budgetProgress(budgets, transactions, month, plans, now)
+            .map((line) => (line.cycle ? { ...line, cycle: { ...line.cycle, ...countdown(line.cycle, now) } } : line)));
     });
     const checkBudget = async (body) => {
         const { categoryId, currency, amount } = body || {};
-        const startMonth = body?.startMonth || null;
-        const endMonth = body?.endMonth || null;
+        const startDate = body?.startDate || null;
+        const endDate = body?.endDate || null;
         check(CURRENCIES.includes(currency), 'Moneda no válida');
         check(Number.isSafeInteger(amount) && amount > 0, 'El monto debe ser mayor que cero');
-        check(!startMonth || isMonth(startMonth), 'Mes de inicio no válido');
-        check(!endMonth || isMonth(endMonth), 'Mes de fin no válido');
-        check(!startMonth || !endMonth || startMonth <= endMonth, 'El mes de fin no puede ser anterior al de inicio');
+        check(!startDate || isDate(startDate), 'Fecha de inicio no válida');
+        check(!endDate || isDate(endDate), 'Fecha de fin no válida');
+        check(!startDate || !endDate || startDate <= endDate, 'La fecha de fin no puede ser anterior a la de inicio');
         check(await Category.exists({ _id: String(categoryId), kind: 'expense' }), 'Elige una categoría de gasto');
-        return { categoryId: String(categoryId), currency, amount, startMonth, endMonth };
+        return { categoryId: String(categoryId), currency, amount, startDate, endDate };
     };
-    // Una categoría y moneda no pueden tener dos presupuestos vigentes en el mismo mes.
+    // Una categoría y moneda no pueden tener dos presupuestos vigentes el mismo día.
     const findOverlap = async (data, exceptId) => {
         const others = await Budget.find({ categoryId: data.categoryId, currency: data.currency }).lean();
         return others.find((b) => String(b._id) !== exceptId && periodsOverlap(b, data));
     };
     const overlapMessage = (b) => `Ya hay un presupuesto para esa categoría y moneda en esas fechas (${
-        b.startMonth || 'sin inicio'} a ${b.endMonth || 'sin fin'}). Ajusta sus fechas primero.`;
+        b.startDate || 'sin inicio'} a ${b.endDate || 'sin fin'}). Ajusta sus fechas primero.`;
     // Las escrituras van en fila para que dos peticiones no creen periodos cruzados.
     let budgetQueue = Promise.resolve();
     const inTurn = (task) => {
@@ -198,7 +203,7 @@ function createApp({ panelToken, timezone, backupDir = 'backups' }) {
         return result;
     };
 
-    api.get('/budgets/all', async (req, res) => res.json(await Budget.find().sort({ startMonth: 1 }).lean()));
+    api.get('/budgets/all', async (req, res) => res.json(await Budget.find().sort({ startDate: 1 }).lean()));
     api.post('/budgets', async (req, res) => inTurn(async () => {
         const data = await checkBudget(req.body);
         const overlap = await findOverlap(data);

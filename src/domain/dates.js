@@ -7,12 +7,6 @@ function isDate(value) {
 
 const isMonth = (value) => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(value));
 
-// ¿Está `month` dentro del periodo? Un extremo vacío no limita.
-const inPeriod = ({ startMonth, endMonth }, month) => (!startMonth || startMonth <= month) && (!endMonth || month <= endMonth);
-
-const periodsOverlap = (a, b) => (!a.startMonth || !b.endMonth || a.startMonth <= b.endMonth)
-    && (!b.startMonth || !a.endMonth || b.startMonth <= a.endMonth);
-
 function today(timezone) {
     return new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(new Date());
 }
@@ -26,4 +20,4 @@ function lastMonths(month, count) {
     return Array.from({ length: count }, (_, i) => addMonths(month, i - count + 1));
 }
 
-module.exports = { inPeriod, periodsOverlap, isDate, isMonth, today, addMonths, lastMonths };
+module.exports = { isDate, isMonth, today, addMonths, lastMonths };

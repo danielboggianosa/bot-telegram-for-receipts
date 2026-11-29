@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { api, byId, money, toCents, useData } from '../lib';
+import { api, byId, money, toCents, todayDate, useData } from '../lib';
 import { Bar, Field, Icon, Modal, NewButton, RowAction, Stat, Status, formValues, useAction } from '../ui';
 
 const CURRENCIES = ['PEN', 'USD'];
@@ -10,7 +10,8 @@ function Totals({ currency, budgets, expense, month }) {
   const limit = sum('limit');
   const spent = sum('spent');
   const remaining = limit - spent;
-  const outside = expense - spent;
+  const mixed = budgets.some((b) => b.cycle && !(b.cycle.start === `${month}-01` && b.cycle.end.startsWith(month)));
+  const outside = mixed ? 0 : expense - spent;
   // Se redondea hacia abajo para no mostrar 100 % mientras quede presupuesto.
   const percent = Math.floor((spent / limit) * 100);
   const level = spent > limit ? 'exceeded' : spent >= limit * 0.8 ? 'warning' : 'ok';
@@ -35,6 +36,7 @@ function Totals({ currency, budgets, expense, month }) {
           <div><b>Gastado frente a proyectado ({currency})</b><span>{show(spent)} de {show(limit)}</span></div>
           <Bar value={spent} max={limit} level={level} />
         </div>
+        {mixed && <p className="muted outside">Los totales suman el ciclo de cada presupuesto, que no coincide con el mes calendario.</p>}
         {outside > 0 && (
           <p className="muted outside">Además gastaste <b>{show(outside)}</b> fuera de lo proyectado. Gasto total del mes: <b>{show(expense)}</b>.</p>
         )}
@@ -43,13 +45,39 @@ function Totals({ currency, budgets, expense, month }) {
   );
 }
 
-const shortMonth = (month) => new Intl.DateTimeFormat('es-PE', { month: 'short', year: 'numeric', timeZone: 'UTC' })
-  .format(new Date(`${month}-01T00:00:00Z`));
-const period = ({ startMonth, endMonth }) => {
-  if (startMonth && endMonth) return startMonth === endMonth ? `Solo ${shortMonth(startMonth)}` : `${shortMonth(startMonth)} a ${shortMonth(endMonth)}`;
-  if (startMonth) return `Desde ${shortMonth(startMonth)}, sin fin`;
-  return endMonth ? `Hasta ${shortMonth(endMonth)}` : 'Sin fechas: todos los meses';
+const shortDate = (date) => new Intl.DateTimeFormat('es-PE', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+  .format(new Date(`${date}T00:00:00Z`));
+const validity = ({ startDate, endDate }) => {
+  if (startDate && endDate) return `${shortDate(startDate)} a ${shortDate(endDate)}`;
+  if (startDate) return `Desde ${shortDate(startDate)}, sin fin`;
+  return endDate ? `Hasta ${shortDate(endDate)}` : 'Mes calendario, sin fechas';
 };
+const days = (count) => `${count} ${count === 1 ? 'día' : 'días'}`;
+function countdownText({ phase, daysLeft, last }) {
+  if (phase === 'closed') return 'Ciclo cerrado';
+  if (phase === 'upcoming') return `Empieza en ${days(daysLeft)}`;
+  // En el último ciclo no hay un siguiente.
+  if (last) return daysLeft === 1 ? 'Termina hoy' : `Termina en ${days(daysLeft - 1)}`;
+  return `${daysLeft === 1 ? 'Falta' : 'Faltan'} ${days(daysLeft)} para el siguiente ciclo`;
+}
+
+// Ciclo vigente, contador y avance de sus días.
+function Cycle({ cycle }) {
+  const elapsed = cycle.phase === 'closed' ? cycle.days : cycle.phase === 'upcoming' ? 0 : cycle.days - cycle.daysLeft + 1;
+  return (
+    <div className="cycle">
+      <span><Icon name="calendar" /> {shortDate(cycle.start)} a {shortDate(cycle.end)} · {days(cycle.days)}
+        {cycle.phase === 'current' && ` · día ${elapsed}`}</span>
+      <span className={`badge countdown ${cycle.phase}`}><Icon name="hourglass-half" /> {countdownText(cycle)}</span>
+    </div>
+  );
+}
+
+// Primer día de un ciclo que todavía no se muestra.
+function startsIn(startDate) {
+  const left = Math.round((Date.parse(`${startDate}T00:00:00Z`) - Date.parse(`${todayDate()}T00:00:00Z`)) / 86_400_000);
+  return left > 0 ? ` · empieza en ${days(left)}` : '';
+}
 
 export default function Budgets({ month, goTo }) {
   const { data, error, reload } = useData([`/budgets?month=${month}`, '/categories', '/budgets/all',
@@ -88,14 +116,14 @@ export default function Budgets({ month, goTo }) {
         return own.length > 0 && <Totals key={report.currency} currency={report.currency} budgets={own} expense={report.expense} month={month} />;
       })}
       <section className="card">
-        <h2>Avance de {month}</h2>
+        <h2>Avance por ciclo · {month}</h2>
         {!budgets.length && <p className="muted">Aún no hay presupuestos ni recurrentes en este mes.</p>}
         {budgets.map((b) => {
           const name = b.categoryId ? names.get(b.categoryId)?.name : 'Recurrentes sin categoría';
           return (
-            <div className="row" key={`${b.categoryId}-${b.currency}`}>
+            <div className="row" key={`${b.categoryId}-${b.currency}-${b.id || 'recurring'}`}>
               <div>
-                <b>{name} ({b.currency})</b>
+                <b>{name} ({b.currency}){b.outsideCycle && ' · fuera del ciclo'}</b>
                 <span>{money(b.spent, b.currency)} de {money(b.limit, b.currency)} · {b.remaining >= 0
                   ? `quedan ${money(b.remaining, b.currency)}` : `excedido en ${money(-b.remaining, b.currency)}`}</span>
                 <span className="row-actions">
@@ -108,10 +136,10 @@ export default function Budgets({ month, goTo }) {
                 </span>
               </div>
               <Bar value={b.spent} max={b.limit} level={b.level} />
-              {b.id && <small className="muted breakdown"><Icon name="calendar" /> {period(b)}</small>}
+              {b.cycle && <Cycle cycle={b.cycle} />}
               {b.recurring > 0 && (
                 <small className="muted breakdown">
-                  <Icon name="rotate" /> {b.id ? `Presupuesto ${money(b.base, b.currency)} + recurrentes ${money(b.recurring, b.currency)}` : `Solo recurrentes ${money(b.recurring, b.currency)}`}: {b.recurringNames.join(', ')}
+                  <Icon name="rotate" /> {b.id ? `Presupuesto ${money(b.base, b.currency)} + recurrentes ${money(b.recurring, b.currency)}` : `${b.outsideCycle ? 'Cobros no cubiertos por el ciclo del presupuesto' : 'Solo recurrentes'} ${money(b.recurring, b.currency)}`}: {b.recurringNames.join(', ')}
                 </small>
               )}
             </div>
@@ -127,7 +155,7 @@ export default function Budgets({ month, goTo }) {
             const editable = { ...b, id: b._id, base: b.amount };
             return (
               <li key={b._id}>
-                <span>{name} · {money(b.amount, b.currency)} <small className="muted">{period(b)}</small></span>
+                <span>{name} · {money(b.amount, b.currency)} <small className="muted">{validity(b)}{b.startDate && startsIn(b.startDate)}</small></span>
                 <span className="row-actions">
                   <RowAction icon="pen" label={`Editar presupuesto de ${name} (${b.currency})`} onClick={() => open(editable)} />
                   <RowAction icon="trash" tone="danger" label={`Eliminar presupuesto de ${name} (${b.currency})`} onClick={() => remove(b._id)} />
@@ -141,7 +169,7 @@ export default function Budgets({ month, goTo }) {
         <Modal title={form.id ? 'Editar presupuesto' : 'Nuevo presupuesto'} onClose={close}>
           {formError}
           <p className="muted">
-            {form.id && 'El cambio se aplica a todos los meses del periodo. Para conservar los anteriores, pon fin a este y crea otro. '}
+            {form.id && 'El cambio se aplica a todos sus ciclos. Para conservar los anteriores, pon fin a este y crea otro. '}
             <b>Los recurrentes se suman aparte: no los incluyas en este monto.</b>
           </p>
           <form className="grid" onSubmit={save}>
@@ -150,8 +178,10 @@ export default function Budgets({ month, goTo }) {
         </select></Field>
         <Field label="Moneda"><select name="currency" defaultValue={form.currency}><option>PEN</option><option>USD</option></select></Field>
         <Field label="Monto mensual"><input name="amount" type="number" inputMode="decimal" step="0.01" min="0.01" required defaultValue={form.base ? form.base / 100 : ''} /></Field>
-        <Field label="Desde (opcional)"><input name="startMonth" type="month" defaultValue={form.id ? form.startMonth || '' : month} /></Field>
-        <Field label="Hasta (opcional, incluido)"><input name="endMonth" type="month" defaultValue={form.endMonth || ''} /></Field>
+        <Field label="Fecha de inicio"><input name="startDate" type="date" required={!form.id}
+          defaultValue={form.id ? form.startDate || '' : todayDate().startsWith(month) ? todayDate() : `${month}-01`} /></Field>
+        <Field label="Finaliza el (opcional)"><input name="endDate" type="date" defaultValue={form.endDate || ''} /></Field>
+        <p className="muted wide">El ciclo se repite cada mes desde el día de inicio: si empieza el 15, va del 15 al 14 del mes siguiente. «Finaliza el» detiene la repetición.</p>
         <div className="actions"><button>Guardar</button><button type="button" className="link" onClick={close}>Cancelar</button></div>
           </form>
         </Modal>

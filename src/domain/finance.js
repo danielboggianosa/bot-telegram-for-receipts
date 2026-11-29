@@ -1,4 +1,5 @@
-const { lastMonths, addMonths, inPeriod } = require('./dates');
+const { lastMonths, addMonths } = require('./dates');
+const { budgetCycle, dayOfMonth, covers, cycleStartOf } = require('./cycle');
 const { isActiveIn } = require('./recurring');
 
 // Solo los movimientos confirmados afectan saldos, presupuestos y análisis.
@@ -68,44 +69,85 @@ function budgetLevel(spent, limit) {
     return spent >= limit * 0.8 ? 'warning' : 'ok';
 }
 
-// Lo proyectado de cada categoría y moneda es su presupuesto vigente más los recurrentes activos en el mes.
-// Las categorías que solo tienen recurrentes también aparecen (sin `id` de presupuesto).
-function budgetProgress(budgets, transactions, month, plans = []) {
-    const expenses = confirmed(transactions).filter((t) => t.type === 'expense' && t.date.startsWith(month));
-    const parts = byCategoryParts(expenses);
+// Cobros de recurrentes dentro del periodo: uno por cada fecha de cobro vigente que caiga en él.
+function recurringCharges(plans, { start, end }) {
+    const months = [...new Set([start.slice(0, 7), end.slice(0, 7)])];
+    return plans.flatMap((plan) => months
+        .filter((m) => isActiveIn(plan, m))
+        .map((m) => ({ plan, date: dayOfMonth(m, plan.day || 1) }))
+        .filter(({ date }) => date >= start && date <= end));
+}
+
+// Lo proyectado de cada categoría y moneda es su presupuesto vigente más los recurrentes de su ciclo.
+// Cada presupuesto usa su propio ciclo. Lo que va aparte como "solo recurrentes" (sin `id`) usa el mes calendario.
+// `reference` es la fecha que elige el ciclo cuando cae dentro del mes pedido (normalmente, hoy).
+function budgetProgress(budgets, transactions, month, plans = [], reference = null) {
+    const allExpenses = confirmed(transactions).filter((t) => t.type === 'expense');
+    const calendar = { start: `${month}-01`, end: dayOfMonth(month, 31) };
+    const lineKey = (categoryId, currency) => `${key(categoryId)}|${currency}`;
+    const inWindow = (date, { start, end }) => date >= start && date <= end;
+    const ownBudgets = (id) => budgets.filter((b) => lineKey(b.categoryId, b.currency) === id);
+
     const lines = new Map();
-    const line = (categoryId, currency) => {
-        const lineKey = `${key(categoryId)}|${currency}`;
-        if (!lines.has(lineKey)) {
-            lines.set(lineKey, { id: null, categoryId: key(categoryId), currency, base: 0, recurring: 0, recurringNames: [], planIds: [] });
-        }
-        return lines.get(lineKey);
+    for (const budget of budgets) {
+        const cycle = budgetCycle(budget, month, reference);
+        if (!cycle) continue;
+        const id = lineKey(budget.categoryId, budget.currency);
+        // Si en la vista coinciden dos periodos consecutivos, manda el más reciente.
+        if (lines.has(id) && lines.get(id).cycle.start >= cycle.start) continue;
+        lines.set(id, {
+            id: String(budget._id), categoryId: key(budget.categoryId), currency: budget.currency, base: budget.amount,
+            startDate: budget.startDate || null, endDate: budget.endDate || null, cycle,
+        });
+    }
+
+    // ¿Debe ir aparte una fecha de este mes? No, si ya está en el ciclo mostrado. Sí, si ningún presupuesto
+    // la cubre. Si uno la cubre sin mostrarse, solo cuando su ciclo empieza este mes: si empezó antes,
+    // ya cuenta en la vista del mes anterior.
+    const goesApart = (id, date) => {
+        const shown = lines.get(id);
+        if (shown && inWindow(date, shown.cycle)) return false;
+        const covering = ownBudgets(id).find((b) => covers(b, date));
+        return !covering || (!shown && cycleStartOf(covering, date) >= calendar.start);
     };
 
-    for (const budget of budgets.filter((b) => inPeriod(b, month))) {
-        const entry = line(budget.categoryId, budget.currency);
-        entry.id = String(budget._id);
-        entry.base = budget.amount;
-        entry.startMonth = budget.startMonth || null;
-        entry.endMonth = budget.endMonth || null;
-    }
-    for (const plan of plans.filter((p) => isActiveIn(p, month))) {
-        const entry = line(plan.categoryId, plan.currency);
-        entry.recurring += plan.amount;
-        entry.recurringNames.push(plan.name);
-        entry.planIds.push(String(plan._id));
+    const apart = new Map();
+    for (const { plan, date } of recurringCharges(plans, calendar)) {
+        const id = lineKey(plan.categoryId, plan.currency);
+        if (!goesApart(id, date)) continue;
+        if (!apart.has(id)) {
+            apart.set(id, { id: null, categoryId: key(plan.categoryId), currency: plan.currency, base: 0, cycle: null, charges: [] });
+        }
+        apart.get(id).charges.push({ plan, date });
     }
 
-    return [...lines.values()].map(({ planIds, ...entry }) => {
+    return [...lines.entries(), ...apart.entries()].map(([id, { charges: own, ...line }]) => {
+        const window = line.cycle || calendar;
+        const charges = own || recurringCharges(
+            plans.filter((p) => lineKey(p.categoryId, p.currency) === id), window);
+        const recurring = charges.reduce((total, c) => total + c.plan.amount, 0);
+        const planIds = charges.map((c) => String(c.plan._id));
+        let expenses = allExpenses.filter((t) => t.currency === line.currency && inWindow(t.date, window));
+
+        // La categoría comparte el mes con un presupuesto: la línea aparte solo cuenta pagos de sus recurrentes.
+        const sharesMonth = !line.id && line.categoryId && (lines.has(id) || ownBudgets(id).some(
+            (b) => (!b.startDate || b.startDate <= calendar.end) && (!b.endDate || b.endDate >= calendar.start)));
+        if (sharesMonth) {
+            expenses = expenses.filter((t) => planIds.includes(key(t.recurringId)) && goesApart(id, t.date));
+        }
         // Sin categoría solo cuentan los pagos de sus recurrentes, no cualquier gasto sin clasificar.
-        const spent = sum(entry.categoryId
-            ? parts.filter((t) => t.currency === entry.currency && key(t.categoryId) === entry.categoryId)
+        const spent = sum(line.categoryId
+            ? byCategoryParts(expenses).filter((t) => key(t.categoryId) === line.categoryId)
             : expenses.filter((t) => !t.categoryId && !t.splits?.length && planIds.includes(key(t.recurringId))));
-        const limit = entry.base + entry.recurring;
+
+        const limit = line.base + recurring;
         let level = budgetLevel(spent, limit);
         // Pagar exactamente un recurrente es lo esperado: sin presupuesto propio no se advierte.
-        if (!entry.id && level === 'warning') level = 'ok';
-        return { ...entry, limit, spent, remaining: limit - spent, level };
+        if (!line.id && level === 'warning') level = 'ok';
+        return {
+            ...line, outsideCycle: Boolean(sharesMonth), recurring, recurringNames: charges.map((c) => c.plan.name),
+            limit, spent, remaining: limit - spent, level,
+        };
     });
 }
 

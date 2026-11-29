@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const { CURRENCIES } = require('../domain/money');
+const { toDated } = require('../domain/cycle');
 
 const { Schema } = mongoose;
 const ref = (model) => ({ type: Schema.Types.ObjectId, ref: model, default: null });
@@ -55,16 +56,17 @@ const Recurring = mongoose.model('Recurring', new Schema({
     endMonth: { type: String, default: null },
 }, { timestamps: true }));
 
-// Presupuesto mensual vigente entre dos meses incluidos; vacío significa sin límite por ese lado.
+// Presupuesto de ciclo mensual. El ciclo empieza el día de `startDate` (sin ella, el día 1);
+// `endDate` es el último día vigente. Vacío significa sin límite por ese lado.
 const budgetSchema = new Schema({
     categoryId: { ...ref('Category'), required: true },
     currency,
     amount: { type: Number, required: true, min: 1 },
-    startMonth: { type: String, default: null },
-    endMonth: { type: String, default: null },
+    startDate: { type: String, default: null },
+    endDate: { type: String, default: null },
 });
 // Los cruces de periodos se validan al guardar; el índice frena además un doble envío.
-budgetSchema.index({ categoryId: 1, currency: 1, startMonth: 1 }, { unique: true });
+budgetSchema.index({ categoryId: 1, currency: 1, startDate: 1 }, { unique: true });
 const Budget = mongoose.model('Budget', budgetSchema);
 
 const text = (...names) => Object.fromEntries(names.map((n) => [n, String]));
@@ -118,8 +120,14 @@ const DEFAULT_CATEGORIES = {
     income: ['Sueldo', 'Otros ingresos'],
 };
 
-// Quita el índice antiguo, que solo permitía un presupuesto por categoría y moneda.
-const migrate = () => Budget.syncIndexes();
+// Pasa a fechas los presupuestos guardados con meses y actualiza los índices antiguos.
+async function migrate() {
+    const old = await Budget.collection.find({ $or: [{ startMonth: { $exists: true } }, { endMonth: { $exists: true } }] }).toArray();
+    // El índice anterior podría impedir la conversión: se quita antes.
+    if (old.length) await Budget.collection.dropIndexes();
+    for (const budget of old) await Budget.collection.replaceOne({ _id: budget._id }, toDated(budget));
+    await Budget.syncIndexes();
+}
 
 async function seedCategories() {
     if (await Category.exists({})) return;

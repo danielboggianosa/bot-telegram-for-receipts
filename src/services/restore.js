@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const yauzl = require('yauzl');
 const { OPTIONAL, COLLECTIONS, FORMAT, VERSION, imageEntry, readCollections } = require('./backup');
 const { DEFAULT_CATEGORIES } = require('../models');
+const { toDated } = require('../domain/cycle');
 
 const { EJSON } = mongoose.mongo.BSON;
 
@@ -62,6 +63,8 @@ async function loadBackup(zip) {
         data[name] = EJSON.parse(json.toString(), { relaxed: false });
         ensure(Array.isArray(data[name]), `datos/${name}.json no es válido`);
     }
+    // Los respaldos anteriores guardaban los periodos por mes.
+    data.budgets = data.budgets.map(toDated);
     const keys = [...new Set(data.receipts.map((r) => r.image_key).filter(Boolean))];
     ensure(keys.every(isImageKey), 'El respaldo tiene rutas de imagen no válidas');
     return { manifest, data, keys };

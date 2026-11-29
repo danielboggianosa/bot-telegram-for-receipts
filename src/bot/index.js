@@ -15,7 +15,7 @@ async function budgetAlert(ctx, transaction) {
     for (const status of await budgetStatusesFor(transaction)) {
         if (status.level === 'ok') continue;
         const title = status.level === 'exceeded' ? '🚨 Presupuesto superado' : '⚠️ Presupuesto al 80 % o más';
-        await ctx.reply(`${title}: ${status.category} (${status.month})\n` +
+        await ctx.reply(`${title}: ${status.category} (ciclo ${status.cycle.start} a ${status.cycle.end})\n` +
             `${formatMoney(status.spent, status.currency)} de ${formatMoney(status.limit, status.currency)}`);
     }
 }

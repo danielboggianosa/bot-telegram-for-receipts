@@ -297,3 +297,7 @@ button.destructive { background: var(--danger-text); border-color: var(--danger-
 .recurrence .check span { color: var(--gray-800); }
 .row > div.bar:nth-child(2) { margin-top: 0.35rem; }
 .breakdown { display: block; margin-top: 0.3rem; overflow-wrap: anywhere; }
+.cycle { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.35rem 0.75rem; margin-top: 0.4rem; font-size: 0.82rem; color: var(--gray-600); }
+.badge.countdown.current { background: #e3e9fb; color: var(--primary-dark); }
+.badge.countdown.upcoming { background: #fff4d6; color: #856404; }
+.row > .cycle > span:not(.row-actions) { margin-left: 0; }

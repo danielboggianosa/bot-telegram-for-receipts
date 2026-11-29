@@ -1,6 +1,7 @@
 const { Account, Category, Transaction, Budget, Recurring } = require('../models');
 const { validateTransaction, check } = require('../domain/validation');
 const { budgetProgress } = require('../domain/finance');
+const { addMonths } = require('../domain/dates');
 
 const FIELDS = ['type', 'status', 'date', 'amount', 'currency', 'accountId', 'toAccountId', 'toAmount',
     'categoryId', 'splits', 'merchant', 'note', 'recurringId'];
@@ -87,15 +88,18 @@ async function budgetStatusesFor(transaction) {
 
     const month = transaction.date.slice(0, 7);
     const [expenses, categories, plans] = await Promise.all([
-        Transaction.find({ type: 'expense', date: { $regex: `^${month}` } }).lean(),
+        Transaction.find({
+            type: 'expense', date: { $gte: `${addMonths(month, -1)}-01`, $lte: `${addMonths(month, 1)}-31` },
+        }).lean(),
         Category.find({ _id: { $in: ids } }).lean(),
         Recurring.find({ categoryId: { $in: ids }, currency: transaction.currency }).lean(),
     ]);
     const names = new Map(categories.map((c) => [String(c._id), c.name]));
     // El aviso es solo para categorías con presupuesto propio; su límite incluye los recurrentes.
-    return budgetProgress(budgets, expenses, month, plans)
+    // Se evalúa el ciclo que contiene la fecha del gasto.
+    return budgetProgress(budgets, expenses, month, plans, transaction.date)
         .filter((status) => status.id)
-        .map((status) => ({ ...status, month, category: names.get(status.categoryId) }));
+        .map((status) => ({ ...status, category: names.get(status.categoryId) }));
 }
 
 module.exports = { createTransaction, updateTransaction, budgetStatusesFor, FIELDS };
