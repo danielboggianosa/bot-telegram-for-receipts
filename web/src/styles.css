@@ -262,3 +262,6 @@ button.destructive { background: var(--danger-text); border-color: var(--danger-
 .row.total { margin: 0; }
 .row.total .bar { height: 1rem; }
 .outside { margin: 0.75rem 0 0; }
+.row > div:first-child { align-items: center; }
+.row > div > span:not(.row-actions) { margin-left: auto; }
+@media (max-width: 767px) { .row .row-action { width: 2.75rem; height: 2.75rem; } }

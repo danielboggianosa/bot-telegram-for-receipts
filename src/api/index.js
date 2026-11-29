@@ -167,13 +167,24 @@ function createApp({ panelToken, timezone, backupDir = 'backups' }) {
         ]);
         res.json(budgetProgress(budgets, transactions, month));
     });
-    api.put('/budgets', async (req, res) => {
-        const { categoryId, currency, amount } = req.body || {};
+    const checkBudget = async (body) => {
+        const { categoryId, currency, amount } = body || {};
         check(CURRENCIES.includes(currency), 'Moneda no válida');
         check(Number.isSafeInteger(amount) && amount > 0, 'El monto debe ser mayor que cero');
         check(await Category.exists({ _id: String(categoryId), kind: 'expense' }), 'Elige una categoría de gasto');
+        return { categoryId: String(categoryId), currency, amount };
+    };
+    api.patch('/budgets/:id', async (req, res) => {
+        const data = await checkBudget(req.body);
+        // Editar nunca pisa otro presupuesto de la misma categoría y moneda.
+        const duplicate = await Budget.exists({ _id: { $ne: req.params.id }, categoryId: data.categoryId, currency: data.currency });
+        if (duplicate) return res.status(409).json({ error: 'Ya hay un presupuesto para esa categoría en esa moneda' });
+        found(res, await Budget.findByIdAndUpdate(req.params.id, data, { returnDocument: 'after', runValidators: true }));
+    });
+    api.put('/budgets', async (req, res) => {
+        const { categoryId, currency, amount } = await checkBudget(req.body);
         res.json(await Budget.findOneAndUpdate(
-            { categoryId: String(categoryId), currency }, { amount }, { upsert: true, returnDocument: 'after' }));
+            { categoryId, currency }, { amount }, { upsert: true, returnDocument: 'after' }));
     });
     api.delete('/budgets/:id', async (req, res) => found(res, await Budget.findByIdAndDelete(req.params.id)));
 

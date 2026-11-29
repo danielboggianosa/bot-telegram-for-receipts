@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api, byId, money, toCents, useData } from '../lib';
-import { Bar, Field, Modal, NewButton, Stat, Status, formValues, useAction } from '../ui';
+import { Bar, Field, Modal, NewButton, RowAction, Stat, Status, formValues, useAction } from '../ui';
 
 const CURRENCIES = ['PEN', 'USD'];
 
@@ -48,18 +48,20 @@ export default function Budgets({ month }) {
     ...CURRENCIES.map((c) => `/analytics?month=${month}&currency=${c}`)]);
   const [run, actionError] = useAction();
   const [runForm, formError] = useAction();
-  const [creating, setCreating] = useState(false);
+  // null: cerrado; {}: nuevo; un presupuesto: edición.
+  const [form, setForm] = useState(null);
   if (!data) return <Status error={error} />;
   const [budgets, categories, ...reports] = data;
   const names = byId(categories);
 
+  const open = (budget) => runForm(async () => setForm(budget));
+  const close = () => setForm(null);
   const save = (event) => {
-    const form = event.currentTarget;
     const values = formValues(event);
+    const body = { ...values, amount: toCents(values.amount) };
     runForm(async () => {
-      await api('/budgets', { method: 'PUT', body: { ...values, amount: toCents(values.amount) } });
-      form.reset();
-      setCreating(false);
+      await api(form.id ? `/budgets/${form.id}` : '/budgets', { method: form.id ? 'PATCH' : 'PUT', body });
+      close();
       reload();
     });
   };
@@ -70,7 +72,7 @@ export default function Budgets({ month }) {
 
   return (
     <>
-      <NewButton label="Nuevo presupuesto" onClick={() => runForm(async () => setCreating(true))} />
+      <NewButton label="Nuevo presupuesto" onClick={() => open({})} />
       {actionError}
       {reports.map((report) => {
         const own = budgets.filter((b) => b.currency === report.currency);
@@ -85,23 +87,29 @@ export default function Budgets({ month }) {
               <b>{names.get(b.categoryId)?.name} ({b.currency})</b>
               <span>{money(b.spent, b.currency)} de {money(b.limit, b.currency)} · {b.remaining >= 0
                 ? `quedan ${money(b.remaining, b.currency)}` : `excedido en ${money(-b.remaining, b.currency)}`}
-                {' '}<button className="link danger" onClick={() => remove(b.id)}>Eliminar</button></span>
+</span>
+              <span className="row-actions">
+                <RowAction icon="pen" label={`Editar presupuesto de ${names.get(b.categoryId)?.name} (${b.currency})`} onClick={() => open(b)} />
+                <RowAction icon="trash" tone="danger" label={`Eliminar presupuesto de ${names.get(b.categoryId)?.name} (${b.currency})`} onClick={() => remove(b.id)} />
+              </span>
             </div>
             <Bar value={b.spent} max={b.limit} level={b.level} />
           </div>
         ))}
       </section>
-      {creating && (
-        <Modal title="Presupuesto mensual" onClose={() => setCreating(false)}>
+      {form && (
+        <Modal title={form.id ? 'Editar presupuesto' : 'Nuevo presupuesto'} onClose={close}>
           {formError}
-          <p className="muted">Si la categoría ya tiene presupuesto en esa moneda, se reemplaza el monto.</p>
+          <p className="muted">{form.id
+            ? 'El cambio se aplica a todos los meses, incluidos los anteriores.'
+            : 'Si la categoría ya tiene presupuesto en esa moneda, se reemplaza el monto.'}</p>
           <form className="grid" onSubmit={save}>
-        <Field label="Categoría"><select name="categoryId" required>
+        <Field label="Categoría"><select name="categoryId" required defaultValue={form.categoryId}>
           {categories.filter((c) => c.kind === 'expense').map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
         </select></Field>
-        <Field label="Moneda"><select name="currency"><option>PEN</option><option>USD</option></select></Field>
-        <Field label="Monto mensual"><input name="amount" type="number" step="0.01" min="0.01" required /></Field>
-        <div className="actions"><button>Guardar</button><button type="button" className="link" onClick={() => setCreating(false)}>Cancelar</button></div>
+        <Field label="Moneda"><select name="currency" defaultValue={form.currency}><option>PEN</option><option>USD</option></select></Field>
+        <Field label="Monto mensual"><input name="amount" type="number" inputMode="decimal" step="0.01" min="0.01" required defaultValue={form.limit ? form.limit / 100 : ''} /></Field>
+        <div className="actions"><button>Guardar</button><button type="button" className="link" onClick={close}>Cancelar</button></div>
           </form>
         </Modal>
       )}
