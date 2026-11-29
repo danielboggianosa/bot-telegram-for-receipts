@@ -1,13 +1,17 @@
+import { useState } from 'react';
 import { api, money, toCents, useData } from '../lib';
+import Statement from './Statement';
 import { Field, Status, formValues, useAction } from '../ui';
 
 const KINDS = { cash: 'Efectivo', bank: 'Banco', card: 'Tarjeta', wallet: 'Billetera (Yape, Plin)' };
 
-export default function Accounts() {
+export default function Accounts({ month }) {
   const { data, error, reload } = useData(['/accounts']);
+  const [selectedId, setSelectedId] = useState('');
   const [run, actionError] = useAction();
   if (!data) return <Status error={error} />;
   const [accounts] = data;
+  const selected = accounts.find((a) => a._id === selectedId);
 
   const create = (event) => {
     const form = event.currentTarget;
@@ -35,14 +39,20 @@ export default function Accounts() {
       {actionError}
       <section className="tiles">
         {accounts.map((a) => (
-          <div className={`card ${a.archived ? 'archived' : ''}`} key={a._id}>
+          <div className={`card ${a.archived ? 'archived' : ''} ${a._id === selectedId ? 'selected' : ''}`} key={a._id}>
             <span>{a.name} · {KINDS[a.kind]}{a.last4 && ` ·· ${a.last4}`}</span>
             <strong>{money(a.balance, a.currency)}</strong>
-            <button className="link" onClick={() => toggle(a)}>{a.archived ? 'Reactivar' : 'Archivar'}</button>
+            <div className="actions">
+              <button className="link" aria-pressed={a._id === selectedId} onClick={() => setSelectedId(a._id === selectedId ? '' : a._id)}>
+                {a._id === selectedId ? 'Ocultar movimientos' : 'Ver movimientos'}
+              </button>
+              <button className="link" onClick={() => toggle(a)}>{a.archived ? 'Reactivar' : 'Archivar'}</button>
+            </div>
           </div>
         ))}
         {!accounts.length && <p className="muted">Crea tu primera cuenta.</p>}
       </section>
+      {selected && <Statement account={selected} accounts={accounts} month={month} />}
       <form className="card grid" onSubmit={create}>
         <h2>Nueva cuenta</h2>
         <Field label="Nombre"><input name="name" required maxLength="60" /></Field>

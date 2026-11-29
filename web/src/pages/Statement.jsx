@@ -1,0 +1,38 @@
+import { byId, money, useData } from '../lib';
+import { Status } from '../ui';
+
+export default function Statement({ account, accounts, month }) {
+  const { data, error } = useData([`/accounts/${account._id}/statement?month=${month}`, '/categories']);
+  if (!data) return <Status error={error} />;
+  const [statement, categories] = data;
+  const names = byId(accounts);
+  const categoryNames = byId(categories);
+  const show = (cents) => money(cents, account.currency);
+
+  const describe = (t) => {
+    if (t.type !== 'transfer') return t.merchant || t.note || (t.type === 'income' ? 'Ingreso' : 'Gasto');
+    return t.toAccountId === account._id
+      ? `Transferencia desde ${names.get(t.accountId)?.name || 'otra cuenta'}`
+      : `Transferencia a ${names.get(t.toAccountId)?.name || 'otra cuenta'}`;
+  };
+
+  return (
+    <section className="card">
+      <h2>{account.name} · movimientos de {month}</h2>
+      <p>Saldo al empezar el mes <b>{show(statement.opening)}</b> · Entradas <b>{show(statement.inflow)}</b> · Salidas <b>{show(statement.outflow)}</b> · Saldo al cierre <b>{show(statement.closing)}</b></p>
+      {!statement.entries.length ? <p className="muted">No hay movimientos confirmados este mes. Puedes cambiar el mes arriba.</p> : (
+        <div className="scroll"><table>
+          <thead><tr><th>Fecha</th><th>Detalle</th><th>Categoría</th><th className="num">Monto</th><th className="num">Saldo</th></tr></thead>
+          <tbody>{statement.entries.map((t) => (
+            <tr key={t._id}>
+              <td>{t.date}</td><td>{describe(t)}</td>
+              <td>{categoryNames.get(t.categoryId)?.name || '—'}</td>
+              <td className={`num ${t.change > 0 ? 'in' : ''}`}>{t.change > 0 ? '+' : '−'}{show(Math.abs(t.change))}</td>
+              <td className="num">{show(t.balance)}</td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+      )}
+    </section>
+  );
+}

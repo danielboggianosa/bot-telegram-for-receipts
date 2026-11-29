@@ -2,7 +2,7 @@ const path = require('path');
 const { timingSafeEqual, createHash } = require('crypto');
 const express = require('express');
 const { Account, Category, Transaction, Budget, Receipt } = require('../models');
-const { accountBalances, budgetProgress, analyze } = require('../domain/finance');
+const { accountBalances, accountStatement, budgetProgress, analyze } = require('../domain/finance');
 const { CURRENCIES } = require('../domain/money');
 const { isMonth, today } = require('../domain/dates');
 const { ValidationError, check } = require('../domain/validation');
@@ -52,6 +52,16 @@ function createApp({ panelToken, timezone }) {
         const data = pick(req.body, accountFields.filter((f) => f !== 'currency'));
         checkBalance(data);
         found(res, await Account.findByIdAndUpdate(req.params.id, data, { returnDocument: 'after', runValidators: true }));
+    });
+
+    api.get('/accounts/:id/statement', async (req, res) => {
+        const month = monthOf(req);
+        const account = await Account.findById(req.params.id).lean();
+        if (!account) return found(res, null);
+        const transactions = await Transaction.find({
+            status: 'confirmed', $or: [{ accountId: account._id }, { toAccountId: account._id }],
+        }).lean();
+        res.json(accountStatement(account, transactions, month));
     });
 
     // Categorías

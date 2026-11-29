@@ -17,6 +17,32 @@ function accountBalances(accounts, transactions) {
     return balances;
 }
 
+// Movimientos de una cuenta en un mes, con el saldo después de cada uno.
+function accountStatement(account, transactions, month) {
+    const id = String(account._id);
+    const effect = (t) => {
+        if (key(t.toAccountId) === id) return t.toAmount ?? t.amount;
+        return t.type === 'income' ? t.amount : -t.amount;
+    };
+    const own = confirmed(transactions)
+        .filter((t) => key(t.accountId) === id || key(t.toAccountId) === id)
+        .sort((a, b) => a.date.localeCompare(b.date) || new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
+
+    const opening = own.filter((t) => t.date.slice(0, 7) < month)
+        .reduce((total, t) => total + effect(t), account.initialBalance);
+    let balance = opening;
+    let inflow = 0;
+    let outflow = 0;
+    const entries = own.filter((t) => t.date.startsWith(month)).map((t) => {
+        const change = effect(t);
+        balance += change;
+        if (change > 0) inflow += change;
+        else outflow -= change;
+        return { ...t, change, balance };
+    });
+    return { opening, inflow, outflow, closing: balance, entries: entries.reverse() };
+}
+
 function budgetLevel(spent, limit) {
     if (spent > limit) return 'exceeded';
     return spent >= limit * 0.8 ? 'warning' : 'ok';
@@ -92,4 +118,4 @@ function analyze(transactions, month, currency) {
     };
 }
 
-module.exports = { accountBalances, budgetProgress, budgetLevel, analyze };
+module.exports = { accountBalances, accountStatement, budgetProgress, budgetLevel, analyze };

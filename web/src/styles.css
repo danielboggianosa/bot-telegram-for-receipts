@@ -48,3 +48,5 @@ th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line
 .error { color: var(--danger); }
 .login { max-width: 340px; margin: 15vh auto; display: flex; flex-direction: column; gap: 12px; }
 @media (max-width: 640px) { nav { flex: 1 0 100%; order: 3; } }
+.tiles .card.selected { border-color: var(--accent); }
+.num.in { color: var(--ok); }

@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { toCents, normalizeCurrency } = require('../src/domain/money');
 const { isDate, addMonths } = require('../src/domain/dates');
 const { normalizeReceipt, receiptTotalCents, isAmbiguousPayment, matchAccount } = require('../src/domain/receipt');
-const { accountBalances, budgetProgress, analyze } = require('../src/domain/finance');
+const { accountBalances, accountStatement, budgetProgress, analyze } = require('../src/domain/finance');
 
 const tx = (over) => ({ type: 'expense', status: 'confirmed', currency: 'PEN', amount: 1000, date: '2026-11-10', merchant: '', categoryId: 'food', ...over });
 
@@ -38,6 +38,19 @@ test('saldos: transferencias y pendientes', () => {
         tx({ accountId: 'b', type: 'income', amount: 500 }),
     ]);
     assert.deepEqual([...balances.values()], [5300, 1500]);
+});
+
+test('estado de cuenta: saldo arrastrado y transferencias entrantes', () => {
+    const statement = accountStatement({ _id: 'b', initialBalance: 1000 }, [
+        tx({ accountId: 'b', date: '2026-10-31', amount: 200 }),
+        tx({ accountId: 'a', toAccountId: 'b', type: 'transfer', amount: 3700, toAmount: 1000, date: '2026-11-02' }),
+        tx({ accountId: 'b', date: '2026-11-03', amount: 300 }),
+        tx({ accountId: 'b', date: '2026-11-04', status: 'pending' }),
+        tx({ accountId: 'a', date: '2026-11-04' }),
+        tx({ accountId: 'b', date: '2026-12-01' }),
+    ], '2026-11');
+    assert.deepEqual([statement.opening, statement.inflow, statement.outflow, statement.closing], [800, 1000, 300, 1500]);
+    assert.deepEqual(statement.entries.map((e) => [e.change, e.balance]), [[-300, 1500], [1000, 1800]]);
 });
 
 test('presupuestos separan moneda, mes y estado', () => {
