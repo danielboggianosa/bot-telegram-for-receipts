@@ -1,6 +1,7 @@
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api, getToken, setToken, todayDate } from './lib';
+import { usePage, useTabState } from './navigation';
 import { ActionSlot, Icon, formValues, useAction } from './ui';
 import Summary from './pages/Summary';
 import Transactions from './pages/Transactions';
@@ -66,9 +67,9 @@ function Login({ onLogin }) {
 
 function App() {
   const [logged, setLogged] = useState(Boolean(getToken()));
-  const [page, setPage] = useState('Resumen');
-  const [month, setMonth] = useState(todayDate().slice(0, 7));
-  const [currency, setCurrency] = useState('PEN');
+  const [page, goTo] = usePage(Object.keys(PAGES));
+  const [month, setMonth] = useTabState('month', todayDate().slice(0, 7), (v) => /^\d{4}-(0[1-9]|1[0-2])$/.test(v));
+  const [currency, setCurrency] = useTabState('currency', 'PEN', (v) => v === 'PEN' || v === 'USD');
   const [actionSlot, setActionSlot] = useState(null);
   if (!logged) return <Login onLogin={() => setLogged(true)} />;
 
@@ -80,7 +81,7 @@ function App() {
         <nav aria-label="Secciones">
           {Object.entries(PAGES).map(([name, { icon, headerOnMobile }]) => (
             <button key={name} className={`${name === page ? 'active' : ''} ${headerOnMobile ? 'desktop-only' : ''}`} aria-current={name === page ? 'page' : undefined}
-              onClick={() => { setPage(name); window.scrollTo(0, 0); }}><Icon name={icon} /><span>{name}</span></button>
+              onClick={() => goTo(name)}><Icon name={icon} /><span>{name}</span></button>
           ))}
         </nav>
       </aside>
@@ -98,7 +99,7 @@ function App() {
             )}
           </div>
           <div className="page-action" ref={setActionSlot} />
-          <button className="link to-data" aria-label="Exportar datos" onClick={() => { setPage('Datos'); window.scrollTo(0, 0); }}>
+          <button className="link to-data" aria-label="Exportar datos" onClick={() => goTo('Datos')}>
             <Icon name="database" />
           </button>
           <button className="link logout" aria-label="Salir" onClick={() => { setToken(''); setLogged(false); }}>
@@ -108,7 +109,7 @@ function App() {
         <main>
           <h1>{page}</h1>
           <ActionSlot.Provider value={actionSlot}>
-            <Component month={month} currency={currency} goTo={setPage} />
+            <Component month={month} currency={currency} goTo={goTo} />
           </ActionSlot.Provider>
         </main>
       </div>
