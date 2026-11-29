@@ -1,21 +1,31 @@
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api, getToken, setToken, todayDate } from './lib';
-import { formValues, useAction } from './ui';
+import { ActionSlot, Icon, formValues, useAction } from './ui';
 import Summary from './pages/Summary';
 import Transactions from './pages/Transactions';
 import Accounts from './pages/Accounts';
 import Budgets from './pages/Budgets';
 import Categories from './pages/Categories';
+import '@fontsource/nunito/400.css';
+import '@fontsource/nunito/600.css';
+import '@fontsource/nunito/700.css';
+import '@fontsource/nunito/800.css';
+import '@fortawesome/fontawesome-free/css/fontawesome.min.css';
+import '@fortawesome/fontawesome-free/css/solid.min.css';
 import './styles.css';
 
 const PAGES = {
-  Resumen: Summary,
-  Movimientos: Transactions,
-  Presupuestos: Budgets,
-  Cuentas: Accounts,
-  Categorías: Categories,
+  Resumen: { Component: Summary, icon: 'gauge-high', filters: ['month', 'currency'] },
+  Movimientos: { Component: Transactions, icon: 'right-left', filters: ['month'] },
+  Presupuestos: { Component: Budgets, icon: 'chart-pie', filters: ['month'] },
+  Cuentas: { Component: Accounts, icon: 'wallet', filters: ['month'] },
+  Categorías: { Component: Categories, icon: 'tags', filters: [] },
 };
+
+const Brand = () => (
+  <div className="brand"><span className="brand-icon"><Icon name="coins" /></span><span>Mis finanzas</span></div>
+);
 
 function Login({ onLogin }) {
   const [run, error] = useAction();
@@ -33,14 +43,17 @@ function Login({ onLogin }) {
     });
   };
   return (
-    <form className="card login" onSubmit={submit}>
-      <h1>Mis finanzas</h1>
-      <label className="field"><span>Clave del panel</span>
-        <input name="token" type="password" required autoFocus />
-      </label>
-      <button>Entrar</button>
-      {error}
-    </form>
+    <div className="login-screen">
+      <form className="card login" onSubmit={submit}>
+        <div className="login-icon"><Icon name="coins" /></div>
+        <h1>Mis finanzas</h1>
+        <label className="field"><span>Clave del panel</span>
+          <input name="token" type="password" required autoFocus />
+        </label>
+        <button>Entrar</button>
+        {error}
+      </form>
+    </div>
   );
 }
 
@@ -49,28 +62,47 @@ function App() {
   const [page, setPage] = useState('Resumen');
   const [month, setMonth] = useState(todayDate().slice(0, 7));
   const [currency, setCurrency] = useState('PEN');
+  const [actionSlot, setActionSlot] = useState(null);
   if (!logged) return <Login onLogin={() => setLogged(true)} />;
 
-  const Page = PAGES[page];
+  const { Component, filters } = PAGES[page];
   return (
-    <>
-      <header>
-        <h1>Mis finanzas</h1>
-        <nav>
-          {Object.keys(PAGES).map((name) => (
-            <button key={name} className={name === page ? 'active' : ''} onClick={() => setPage(name)}>{name}</button>
+    <div className="shell">
+      <aside className="sidebar">
+        <Brand />
+        <nav aria-label="Secciones">
+          {Object.entries(PAGES).map(([name, { icon }]) => (
+            <button key={name} className={name === page ? 'active' : ''} aria-current={name === page ? 'page' : undefined}
+              onClick={() => { setPage(name); window.scrollTo(0, 0); }}><Icon name={icon} /><span>{name}</span></button>
           ))}
         </nav>
-        <div className="filters">
-          <input type="month" aria-label="Mes" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
-          <select aria-label="Moneda del resumen" value={currency} onChange={(e) => setCurrency(e.target.value)}>
-            <option>PEN</option><option>USD</option>
-          </select>
-          <button className="link" onClick={() => { setToken(''); setLogged(false); }}>Salir</button>
-        </div>
-      </header>
-      <main><Page month={month} currency={currency} /></main>
-    </>
+      </aside>
+      <div className="content">
+        <header className="topbar">
+          <span className="app-title" aria-hidden="true">{page}</span>
+          <div className="filters">
+            {filters.includes('month') && (
+              <input type="month" aria-label="Mes" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
+            )}
+            {filters.includes('currency') && (
+              <select aria-label="Moneda del resumen" value={currency} onChange={(e) => setCurrency(e.target.value)}>
+                <option>PEN</option><option>USD</option>
+              </select>
+            )}
+          </div>
+          <div className="page-action" ref={setActionSlot} />
+          <button className="link logout" aria-label="Salir" onClick={() => { setToken(''); setLogged(false); }}>
+            <Icon name="right-from-bracket" /> <span>Salir</span>
+          </button>
+        </header>
+        <main>
+          <h1>{page}</h1>
+          <ActionSlot.Provider value={actionSlot}>
+            <Component month={month} currency={currency} />
+          </ActionSlot.Provider>
+        </main>
+      </div>
+    </div>
   );
 }
 

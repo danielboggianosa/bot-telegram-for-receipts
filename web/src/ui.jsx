@@ -1,4 +1,41 @@
-import { useState } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+
+// Espacio de la barra superior donde cada vista coloca su botón principal.
+export const ActionSlot = createContext(null);
+
+export function NewButton({ label, onClick }) {
+  const slot = useContext(ActionSlot);
+  return slot && createPortal(
+    <button type="button" className="new-button" onClick={onClick}><Icon name="plus" /> {label}</button>,
+    slot,
+  );
+}
+
+// <dialog> nativo: atrapa el foco, se cierra con Escape y devuelve el foco al cerrar.
+export function Modal({ title, onClose, children }) {
+  const ref = useRef(null);
+  const titleId = useId();
+  useEffect(() => {
+    const dialog = ref.current;
+    const opener = document.activeElement;
+    if (!dialog.open) dialog.showModal();
+    dialog.querySelector('form input, form select')?.focus();
+    return () => {
+      dialog.close();
+      opener?.focus?.();
+    };
+  }, []);
+  return (
+    <dialog ref={ref} aria-labelledby={titleId} onCancel={(e) => { e.preventDefault(); onClose(); }}>
+      <div className="modal-header">
+        <h2 id={titleId}>{title}</h2>
+        <button type="button" className="link" aria-label="Cerrar" onClick={onClose}><Icon name="xmark" /></button>
+      </div>
+      <div className="modal-body">{children}</div>
+    </dialog>
+  );
+}
 
 export function Status({ data, error }) {
   if (error) return <p className="error" role="alert">{error}</p>;
@@ -20,6 +57,20 @@ export function useAction() {
   };
   return [run, error && <p className="error" role="alert">{error}</p>];
 }
+
+export const Icon = ({ name }) => <i className={`fa-solid fa-${name}`} aria-hidden="true" />;
+
+// Tarjeta de indicador con borde de color, al estilo SB Admin 2.
+export const Stat = ({ tone, icon, label, value, children }) => (
+  <div className={`card stat ${tone}`}>
+    <div>
+      <span className="stat-label">{label}</span>
+      <strong>{value}</strong>
+      {children}
+    </div>
+    <span className="stat-icon"><Icon name={icon} /></span>
+  </div>
+);
 
 export const Field = ({ label, children }) => <label className="field"><span>{label}</span>{children}</label>;
 

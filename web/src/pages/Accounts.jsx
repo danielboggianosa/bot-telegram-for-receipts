@@ -1,20 +1,92 @@
 import { useState } from 'react';
 import { api, money, toCents, useData } from '../lib';
 import Statement from './Statement';
-import { Bar, Field, Status, formValues, useAction } from '../ui';
+import { Bar, Field, Icon, Modal, NewButton, Status, formValues, useAction } from '../ui';
 
+const STYLES = {
+  cash: { tone: 'success', icon: 'money-bill-wave' },
+  bank: { tone: 'primary', icon: 'building-columns' },
+  card: { tone: 'warning', icon: 'credit-card' },
+  wallet: { tone: 'info', icon: 'mobile-screen' },
+};
 const KINDS = { cash: 'Efectivo', bank: 'Banco', card: 'Tarjeta de crédito', wallet: 'Billetera (Yape, Plin)' };
+
+// El monto destacado de la tarjeta: disponible si tiene línea de crédito; si no, saldo.
+const shownAmount = (a) => (a.credit ? a.credit.available : a.balance);
+
+// De mayor a menor. Cada moneda va por separado y las archivadas al final.
+const byAmount = (a, b) => Number(a.archived) - Number(b.archived)
+  || a.currency.localeCompare(b.currency)
+  || shownAmount(b) - shownAmount(a)
+  || a.name.localeCompare(b.name);
+
+const Action = ({ icon, label, ...props }) => (
+  <button type="button" {...props}><Icon name={icon} /><span>{label}</span></button>
+);
+
+// Todas las tarjetas comparten estructura: título, monto, detalle y acciones al pie.
+function AccountCard({ account: a, open, onView, onAdjust, onLimit, onToggle }) {
+  const { tone, icon } = STYLES[a.kind];
+  const { credit } = a;
+  // Se redondea hacia abajo para no mostrar 100 % mientras quede línea disponible.
+  const percent = credit && Math.floor((credit.used / credit.limit) * 100);
+  const amount = shownAmount(a);
+  const methods = (a.paymentMethods || []).join(', ');
+
+  return (
+    <article className={`card account ${tone} ${a.archived ? 'archived' : ''} ${open ? 'selected' : ''}`}>
+      <div className="account-body">
+        <header>
+          <div>
+            <h3 title={a.name}>{a.name}</h3>
+            <span className="stat-label">{KINDS[a.kind]}{a.last4 && ` ·· ${a.last4}`}</span>
+          </div>
+          <span className="stat-icon"><Icon name={icon} /></span>
+        </header>
+        <div>
+          <span className="muted">{credit ? 'Disponible' : 'Saldo'}{a.archived && ' · Archivada'}</span>
+          <strong className={amount < 0 ? 'error' : ''}>{money(amount, a.currency)}</strong>
+        </div>
+        <div className="account-detail">
+          {credit ? (
+            <>
+              <Bar value={credit.used} max={credit.limit} level={credit.level} />
+              <span>Gastado {money(credit.used, a.currency)} ({percent}%)</span>
+              <span>Línea {money(credit.limit, a.currency)}{a.balance > 0 && ` · A favor ${money(a.balance, a.currency)}`}</span>
+            </>
+          ) : (
+            <span>{a.kind === 'card' ? 'Sin línea de crédito registrada' : methods ? `Medios de pago: ${methods}` : `Moneda: ${a.currency}`}</span>
+          )}
+        </div>
+      </div>
+      <footer>
+        <Action icon={open ? 'eye-slash' : 'list'} label={open ? 'Ocultar' : 'Movimientos'} aria-pressed={open} onClick={onView} />
+        {!a.archived && <Action icon="sliders" label="Ajustar" title="Ajustar saldo" onClick={onAdjust} />}
+        {a.kind === 'card' && <Action icon="gauge" label="Línea" title={a.creditLimit ? 'Cambiar línea' : 'Agregar línea'} onClick={onLimit} />}
+        <Action icon={a.archived ? 'box-open' : 'box-archive'} label={a.archived ? 'Reactivar' : 'Archivar'} onClick={onToggle} />
+      </footer>
+    </article>
+  );
+}
 
 export default function Accounts({ month }) {
   const { data, error, reload } = useData(['/accounts']);
   const [selectedId, setSelectedId] = useState('');
   const [kind, setKind] = useState('cash');
+  const [creating, setCreating] = useState(false);
   const [version, setVersion] = useState(0);
   const [run, actionError] = useAction();
+  const [runForm, formError] = useAction();
   if (!data) return <Status error={error} />;
   const [accounts] = data;
   const selected = accounts.find((a) => a._id === selectedId);
 
+  const open = () => runForm(async () => setCreating(true));
+  // Al volver se descarta lo escrito en el formulario.
+  const close = () => {
+    setKind('cash');
+    setCreating(false);
+  };
   const create = (event) => {
     const form = event.currentTarget;
     const values = formValues(event);
@@ -22,7 +94,7 @@ export default function Accounts({ month }) {
     // En una tarjeta se pide la deuda; se guarda como saldo negativo.
     const initialBalance = isCard ? -toCents(values.debt || 0) : toCents(values.initialBalance || 0);
     const { debt, creditLimit, ...rest } = values;
-    run(async () => {
+    runForm(async () => {
       await api('/accounts', {
         method: 'POST',
         body: {
@@ -33,7 +105,7 @@ export default function Accounts({ month }) {
         },
       });
       form.reset();
-      setKind('cash');
+      close();
       reload();
     });
   };
@@ -74,52 +146,41 @@ export default function Accounts({ month }) {
 
   return (
     <>
-      {actionError}
-      <section className="tiles">
-        {accounts.map((a) => (
-          <div className={`card ${a.archived ? 'archived' : ''} ${a._id === selectedId ? 'selected' : ''}`} key={a._id}>
-            <span>{a.name} · {KINDS[a.kind]}{a.last4 && ` ·· ${a.last4}`}</span>
-            {a.credit ? (
-              <div className="credit">
-                <span>Disponible</span>
-                <strong className={a.credit.available < 0 ? 'error' : ''}>{money(a.credit.available, a.currency)}</strong>
-                <span>Gastado {money(a.credit.used, a.currency)} de {money(a.credit.limit, a.currency)} ({Math.round((a.credit.used / a.credit.limit) * 100)}%)</span>
-                <Bar value={a.credit.used} max={a.credit.limit} level={a.credit.level} />
-                {a.balance > 0 && <span>Saldo a favor {money(a.balance, a.currency)}</span>}
-              </div>
-            ) : <strong>{money(a.balance, a.currency)}</strong>}
-            <div className="actions">
-              <button className="link" aria-pressed={a._id === selectedId} onClick={() => setSelectedId(a._id === selectedId ? '' : a._id)}>
-                {a._id === selectedId ? 'Ocultar movimientos' : 'Ver movimientos'}
-              </button>
-              {!a.archived && <button className="link" onClick={() => adjust(a)}>Ajustar saldo</button>}
-              {a.kind === 'card' && (
-                <button className="link" onClick={() => changeLimit(a)}>{a.creditLimit ? 'Cambiar línea' : 'Agregar línea'}</button>
-              )}
-              <button className="link" onClick={() => toggle(a)}>{a.archived ? 'Reactivar' : 'Archivar'}</button>
-            </div>
+      <NewButton label="Nueva cuenta" onClick={open} />
+      {creating && (
+        <Modal title="Nueva cuenta" onClose={close}>
+          {formError}
+          <form className="grid" onSubmit={create}>
+          <Field label="Nombre"><input name="name" required maxLength="60" /></Field>
+          <Field label="Tipo"><select name="kind" value={kind} onChange={(e) => setKind(e.target.value)}>{Object.entries(KINDS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+          <Field label="Moneda"><select name="currency"><option>PEN</option><option>USD</option></select></Field>
+          {kind === 'card' ? (
+            <>
+              <Field label="Línea de crédito"><input name="creditLimit" type="number" step="0.01" min="0.01" required /></Field>
+              <Field label="Deuda actual"><input name="debt" type="number" step="0.01" min="0" defaultValue="0" /></Field>
+            </>
+          ) : (
+            <Field label="Saldo inicial (negativo si es deuda)"><input name="initialBalance" type="number" step="0.01" defaultValue="0" /></Field>
+          )}
+          <Field label="Últimos 4 dígitos (opcional)"><input name="last4" pattern="\d{4}" maxLength="4" inputMode="numeric" /></Field>
+          <Field label="Medios de pago, separados por comas"><input name="paymentMethods" placeholder="yape, efectivo" /></Field>
+          <div className="actions">
+            <button>Crear cuenta</button>
+            <button type="button" className="link" onClick={close}>Cancelar</button>
           </div>
+        </form>
+        </Modal>
+      )}
+      {actionError}
+      <section className="account-grid">
+        {[...accounts].sort(byAmount).map((a) => (
+          <AccountCard key={a._id} account={a} open={a._id === selectedId}
+            onView={() => setSelectedId(a._id === selectedId ? '' : a._id)}
+            onAdjust={() => adjust(a)} onLimit={() => changeLimit(a)} onToggle={() => toggle(a)} />
         ))}
-        {!accounts.length && <p className="muted">Crea tu primera cuenta.</p>}
+        {!accounts.length && <p className="muted">Todavía no hay cuentas. Usa «Nueva cuenta» para crear la primera.</p>}
       </section>
       {selected && <Statement key={`${selected._id}-${version}`} account={selected} accounts={accounts} month={month} />}
-      <form className="card grid" onSubmit={create}>
-        <h2>Nueva cuenta</h2>
-        <Field label="Nombre"><input name="name" required maxLength="60" /></Field>
-        <Field label="Tipo"><select name="kind" value={kind} onChange={(e) => setKind(e.target.value)}>{Object.entries(KINDS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
-        <Field label="Moneda"><select name="currency"><option>PEN</option><option>USD</option></select></Field>
-        {kind === 'card' ? (
-          <>
-            <Field label="Línea de crédito"><input name="creditLimit" type="number" step="0.01" min="0.01" required /></Field>
-            <Field label="Deuda actual"><input name="debt" type="number" step="0.01" min="0" defaultValue="0" /></Field>
-          </>
-        ) : (
-          <Field label="Saldo inicial (negativo si es deuda)"><input name="initialBalance" type="number" step="0.01" defaultValue="0" /></Field>
-        )}
-        <Field label="Últimos 4 dígitos (opcional)"><input name="last4" pattern="\d{4}" maxLength="4" inputMode="numeric" /></Field>
-        <Field label="Medios de pago, separados por comas"><input name="paymentMethods" placeholder="yape, efectivo" /></Field>
-        <div className="actions"><button>Crear cuenta</button></div>
-      </form>
     </>
   );
 }

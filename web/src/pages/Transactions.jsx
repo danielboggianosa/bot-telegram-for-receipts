@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api, byId, money, toCents, todayDate, useData } from '../lib';
-import { Field, Status, formValues, useAction } from '../ui';
+import { Field, Modal, NewButton, Status, formValues, useAction } from '../ui';
 
 const TYPES = { expense: 'Gasto', income: 'Ingreso', transfer: 'Transferencia' };
 // Los ajustes se crean desde Cuentas: aquí se pueden ver y eliminar, no editar.
@@ -37,8 +37,7 @@ function Editor({ initial, accounts, categories, onSave, onCancel }) {
   };
 
   return (
-    <form className="card grid" onSubmit={submit}>
-      <h2>{initial ? 'Editar movimiento' : 'Nuevo movimiento'}</h2>
+    <form className="grid" onSubmit={submit}>
       <Field label="Tipo"><select value={type} onChange={(e) => setType(e.target.value)}>
         {Object.entries(TYPES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
       </select></Field>
@@ -64,7 +63,7 @@ function Editor({ initial, accounts, categories, onSave, onCancel }) {
       <Field label="Nota"><input name="note" maxLength="500" defaultValue={initial?.note} /></Field>
       <div className="actions">
         <button>{initial?.status === 'pending' ? 'Confirmar' : 'Guardar'}</button>
-        {initial && <button type="button" className="link" onClick={onCancel}>Cancelar</button>}
+        <button type="button" className="link" onClick={onCancel}>Cancelar</button>
       </div>
     </form>
   );
@@ -73,7 +72,8 @@ function Editor({ initial, accounts, categories, onSave, onCancel }) {
 export default function Transactions({ month }) {
   const { data, error, reload } = useData([`/transactions?month=${month}`, '/transactions?status=pending', '/accounts', '/categories']);
   const [editing, setEditing] = useState(null);
-  const [formKey, setFormKey] = useState(0);
+  const [creating, setCreating] = useState(false);
+  const [runForm, formError] = useAction();
   const [notice, setNotice] = useState('');
   const [run, actionError] = useAction();
   if (!data) return <Status error={error} />;
@@ -81,10 +81,18 @@ export default function Transactions({ month }) {
   const accountNames = byId(accounts);
   const categoryNames = byId(categories);
 
-  const save = (body) => run(async () => {
-    await api(editing ? `/transactions/${editing._id}` : '/transactions', { method: editing ? 'PATCH' : 'POST', body });
+  const close = () => {
     setEditing(null);
-    setFormKey((k) => k + 1);
+    setCreating(false);
+  };
+  // Cada apertura empieza sin errores anteriores.
+  const openForm = (transaction) => runForm(async () => {
+    setEditing(transaction);
+    setCreating(!transaction);
+  });
+  const save = (body) => runForm(async () => {
+    await api(editing ? `/transactions/${editing._id}` : '/transactions', { method: editing ? 'PATCH' : 'POST', body });
+    close();
     reload();
   });
   const remove = (t) => window.confirm(`¿Eliminar ${LABELS[t.type].toLowerCase()} de ${money(t.amount, t.currency)}?`)
@@ -100,17 +108,17 @@ export default function Transactions({ month }) {
   });
 
   const table = (rows) => (
-    <div className="scroll"><table>
+    <div className="scroll"><table className="cards">
       <thead><tr><th>Fecha</th><th>Tipo</th><th>Detalle</th><th>Categoría</th><th>Cuenta</th><th className="num">Monto</th><th><span className="sr">Acciones</span></th></tr></thead>
       <tbody>{rows.map((t) => (
         <tr key={t._id}>
-          <td>{t.date}</td><td>{LABELS[t.type]}</td>
-          <td>{t.merchant || t.note || '—'}</td>
-          <td>{categoryNames.get(t.categoryId)?.name || '—'}</td>
-          <td>{accountNames.get(t.accountId)?.name || '—'}{t.toAccountId && ` → ${accountNames.get(t.toAccountId)?.name}`}</td>
-          <td className="num">{money(t.amount, t.currency)}</td>
-          <td className="actions">
-            {t.type !== 'adjustment' && <button className="link" onClick={() => { setEditing(t); window.scrollTo(0, 0); }}>{t.status === 'pending' ? 'Revisar' : 'Editar'}</button>}
+          <td className="c-date">{t.date}</td><td className="c-type">{LABELS[t.type]}</td>
+          <td className="c-detail">{t.merchant || t.note || '—'}</td>
+          <td className="c-category">{categoryNames.get(t.categoryId)?.name || '—'}</td>
+          <td className="c-account">{accountNames.get(t.accountId)?.name || '—'}{t.toAccountId && ` → ${accountNames.get(t.toAccountId)?.name}`}</td>
+          <td className="num c-amount">{money(t.amount, t.currency)}</td>
+          <td className="actions c-actions">
+            {t.type !== 'adjustment' && <button className="link" onClick={() => openForm(t)}>{t.status === 'pending' ? 'Revisar' : 'Editar'}</button>}
             <button className="link danger" onClick={() => remove(t)}>Eliminar</button>
           </td>
         </tr>
@@ -121,8 +129,14 @@ export default function Transactions({ month }) {
   return (
     <>
       {actionError}
-      <Editor key={editing?._id || `new-${formKey}`} initial={editing} accounts={accounts} categories={categories}
-        onSave={save} onCancel={() => setEditing(null)} />
+      <NewButton label="Nuevo movimiento" onClick={() => openForm(null)} />
+      {(creating || editing) && (
+        <Modal title={editing ? 'Editar movimiento' : 'Nuevo movimiento'} onClose={close}>
+          {formError}
+          <Editor key={editing?._id || 'new'} initial={editing} accounts={accounts} categories={categories}
+            onSave={save} onCancel={close} />
+        </Modal>
+      )}
       {pending.length > 0 && <section className="card"><h2>Por revisar ({pending.length})</h2>
         <p className="muted">No cuentan en saldos, presupuestos ni análisis hasta que los confirmes.</p>{table(pending)}</section>}
       <section className="card">

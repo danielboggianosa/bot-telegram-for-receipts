@@ -1,0 +1,10 @@
+{
+  "name": "Mis finanzas",
+  "short_name": "Finanzas",
+  "lang": "es",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8f9fc",
+  "theme_color": "#4e73df",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

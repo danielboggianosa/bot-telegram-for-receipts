@@ -1,9 +1,12 @@
+import { useState } from 'react';
 import { api, byId, money, toCents, useData } from '../lib';
-import { Bar, Field, Status, formValues, useAction } from '../ui';
+import { Bar, Field, Modal, NewButton, Status, formValues, useAction } from '../ui';
 
 export default function Budgets({ month }) {
   const { data, error, reload } = useData([`/budgets?month=${month}`, '/categories']);
   const [run, actionError] = useAction();
+  const [runForm, formError] = useAction();
+  const [creating, setCreating] = useState(false);
   if (!data) return <Status error={error} />;
   const [budgets, categories] = data;
   const names = byId(categories);
@@ -11,9 +14,10 @@ export default function Budgets({ month }) {
   const save = (event) => {
     const form = event.currentTarget;
     const values = formValues(event);
-    run(async () => {
+    runForm(async () => {
       await api('/budgets', { method: 'PUT', body: { ...values, amount: toCents(values.amount) } });
       form.reset();
+      setCreating(false);
       reload();
     });
   };
@@ -24,6 +28,7 @@ export default function Budgets({ month }) {
 
   return (
     <>
+      <NewButton label="Nuevo presupuesto" onClick={() => runForm(async () => setCreating(true))} />
       {actionError}
       <section className="card">
         <h2>Avance de {month}</h2>
@@ -40,15 +45,20 @@ export default function Budgets({ month }) {
           </div>
         ))}
       </section>
-      <form className="card grid" onSubmit={save}>
-        <h2>Crear o cambiar presupuesto mensual</h2>
+      {creating && (
+        <Modal title="Presupuesto mensual" onClose={() => setCreating(false)}>
+          {formError}
+          <p className="muted">Si la categoría ya tiene presupuesto en esa moneda, se reemplaza el monto.</p>
+          <form className="grid" onSubmit={save}>
         <Field label="Categoría"><select name="categoryId" required>
           {categories.filter((c) => c.kind === 'expense').map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
         </select></Field>
         <Field label="Moneda"><select name="currency"><option>PEN</option><option>USD</option></select></Field>
         <Field label="Monto mensual"><input name="amount" type="number" step="0.01" min="0.01" required /></Field>
-        <div className="actions"><button>Guardar</button></div>
-      </form>
+        <div className="actions"><button>Guardar</button><button type="button" className="link" onClick={() => setCreating(false)}>Cancelar</button></div>
+          </form>
+        </Modal>
+      )}
     </>
   );
 }

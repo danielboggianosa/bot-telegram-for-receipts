@@ -1,5 +1,5 @@
 import { byId, money, useData } from '../lib';
-import { Bar, Status } from '../ui';
+import { Bar, Stat, Status } from '../ui';
 
 export default function Summary({ month, currency }) {
   const { data, error } = useData([`/analytics?month=${month}&currency=${currency}`, '/categories']);
@@ -15,10 +15,11 @@ export default function Summary({ month, currency }) {
   return (
     <>
       <section className="tiles">
-        <div className="card"><span>Gastos</span><strong>{show(report.expense)}</strong>
-          <small>{change === null ? 'Sin datos del mes anterior' : `${change > 0 ? '+' : ''}${change}% frente al mes anterior`}</small></div>
-        <div className="card"><span>Ingresos</span><strong>{show(report.income)}</strong></div>
-        <div className="card"><span>Balance</span><strong>{show(report.income - report.expense)}</strong></div>
+        <Stat tone="primary" icon="receipt" label="Gastos" value={show(report.expense)}>
+          <small>{change === null ? 'Sin datos del mes anterior' : `${change > 0 ? '+' : ''}${change}% frente al mes anterior`}</small>
+        </Stat>
+        <Stat tone="success" icon="arrow-trend-up" label="Ingresos" value={show(report.income)} />
+        <Stat tone="info" icon="scale-balanced" label="Balance" value={show(report.income - report.expense)} />
       </section>
 
       <section className="card">
