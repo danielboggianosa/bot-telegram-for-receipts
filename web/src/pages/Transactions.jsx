@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import { api, byId, money, toCents, todayDate, useData } from '../lib';
-import { Field, Modal, NewButton, Status, formValues, useAction } from '../ui';
+import ReceiptViewer, { ReceiptDetail } from './ReceiptViewer';
+import SplitEditor, { hasEmptyRows, splitRow, unassigned } from './SplitEditor';
+import { CategoryCell, Field, Icon, Modal, NewButton, RowAction, Status, formValues, useAction } from '../ui';
 
 const TYPES = { expense: 'Gasto', income: 'Ingreso', transfer: 'Transferencia' };
+const SIGNS = { expense: '−', income: '+', transfer: '', adjustment: '' };
 // Los ajustes se crean desde Cuentas: aquí se pueden ver y eliminar, no editar.
 const LABELS = { ...TYPES, adjustment: 'Ajuste' };
 
@@ -11,6 +14,27 @@ function Editor({ initial, accounts, categories, onSave, onCancel }) {
   const [accountId, setAccountId] = useState(initial?.accountId || '');
   const [toAccountId, setToAccountId] = useState(initial?.toAccountId || '');
   const [currency, setCurrency] = useState(initial?.currency || 'PEN');
+  const [amount, setAmount] = useState(initial && initial.type !== 'adjustment' ? String(initial.amount / 100) : '');
+  const [categoryId, setCategoryId] = useState(initial?.categoryId || '');
+  // null: una sola categoría. Con filas: el movimiento está dividido.
+  const [rows, setRows] = useState(() => (initial?.splits?.length
+    ? initial.splits.map((s) => splitRow(s.categoryId, (s.amount / 100).toFixed(2)))
+    : null));
+  const total = toCents(amount) || 0;
+  const split = type !== 'transfer' && rows;
+  const incomplete = split && (total <= 0 || hasEmptyRows(rows) || unassigned(rows, total) !== 0);
+  const ownCategories = categories.filter((c) => c.kind === type);
+  const changeType = (value) => {
+    // Gastos e ingresos usan categorías distintas.
+    setType(value);
+    setCategoryId('');
+    setRows(null);
+  };
+  const startSplit = () => setRows([splitRow(categoryId, amount), splitRow()]);
+  const stopSplit = () => {
+    setCategoryId(rows[0]?.categoryId || '');
+    setRows(null);
+  };
   const account = accounts.find((a) => a._id === accountId);
   const target = accounts.find((a) => a._id === toAccountId);
   const effective = account?.currency || currency;
@@ -20,29 +44,30 @@ function Editor({ initial, accounts, categories, onSave, onCancel }) {
 
   const submit = (event) => {
     const values = formValues(event);
-    const form = event.target;
+    if (incomplete) return;
     onSave({
       type,
       status: 'confirmed',
       date: values.date,
-      amount: toCents(values.amount),
+      amount: total,
       currency: effective,
       accountId: accountId || null,
       toAccountId: type === 'transfer' ? toAccountId || null : null,
       toAmount: crossCurrency ? toCents(values.toAmount) : null,
-      categoryId: values.categoryId || null,
+      categoryId: split || type === 'transfer' ? null : categoryId || null,
+      splits: split ? rows.map((r) => ({ categoryId: r.categoryId, amount: toCents(r.amount) })) : [],
       merchant: values.merchant || '',
       note: values.note || '',
-    }, form);
+    });
   };
 
   return (
     <form className="grid" onSubmit={submit}>
-      <Field label="Tipo"><select value={type} onChange={(e) => setType(e.target.value)}>
+      <Field label="Tipo"><select value={type} onChange={(e) => changeType(e.target.value)}>
         {Object.entries(TYPES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
       </select></Field>
       <Field label="Fecha"><input name="date" type="date" required defaultValue={initial?.date || todayDate()} /></Field>
-      <Field label="Monto"><input name="amount" type="number" step="0.01" min="0.01" required defaultValue={initial ? initial.amount / 100 : ''} /></Field>
+      <Field label="Monto"><input name="amount" type="number" inputMode="decimal" step="0.01" min="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
       <Field label={type === 'transfer' ? 'Cuenta de origen' : 'Cuenta'}>
         <select value={accountId} required={type === 'transfer'} onChange={(e) => setAccountId(e.target.value)}>
           <option value="">Sin cuenta</option>{options(selectable(initial?.accountId))}
@@ -52,20 +77,37 @@ function Editor({ initial, accounts, categories, onSave, onCancel }) {
         <Field label="Cuenta de destino"><select value={toAccountId} required onChange={(e) => setToAccountId(e.target.value)}>
           <option value="">Elige…</option>{options(selectable(initial?.toAccountId).filter((a) => a._id !== accountId))}
         </select></Field>
-      ) : (
-        <Field label="Categoría"><select key={type} name="categoryId" defaultValue={initial?.categoryId || ''}>
+      ) : !split && (
+        <Field label="Categoría"><select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
           <option value="">Sin categoría</option>
-          {categories.filter((c) => c.kind === type).map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
+          {ownCategories.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
         </select></Field>
       )}
       {crossCurrency && <Field label={`Monto recibido (${target.currency})`}><input name="toAmount" type="number" step="0.01" min="0.01" required defaultValue={initial?.toAmount ? initial.toAmount / 100 : ''} /></Field>}
       <Field label="Comercio o persona"><input name="merchant" maxLength="200" defaultValue={initial?.merchant} /></Field>
       <Field label="Nota"><input name="note" maxLength="500" defaultValue={initial?.note} /></Field>
+      {type !== 'transfer' && (split ? (
+        <SplitEditor rows={rows} onChange={setRows} categories={ownCategories} total={total} currency={effective} onRemoveSplit={stopSplit} />
+      ) : (
+        <div className="wide"><button type="button" className="link" onClick={startSplit}><Icon name="code-branch" /> Dividir en varias categorías</button></div>
+      ))}
       <div className="actions">
-        <button>{initial?.status === 'pending' ? 'Confirmar' : 'Guardar'}</button>
+        <button disabled={Boolean(incomplete)}>{initial?.status === 'pending' ? 'Confirmar' : 'Guardar'}</button>
         <button type="button" className="link" onClick={onCancel}>Cancelar</button>
       </div>
     </form>
+  );
+}
+
+function ReceiptPeek({ id }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="peek">
+      <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name="receipt" /> {open ? 'Ocultar comprobante' : 'Ver comprobante mientras edito'}
+      </button>
+      {open && <ReceiptDetail id={id} />}
+    </div>
   );
 }
 
@@ -73,6 +115,7 @@ export default function Transactions({ month }) {
   const { data, error, reload } = useData([`/transactions?month=${month}`, '/transactions?status=pending', '/accounts', '/categories']);
   const [editing, setEditing] = useState(null);
   const [creating, setCreating] = useState(false);
+  const [receiptId, setReceiptId] = useState(null);
   const [runForm, formError] = useAction();
   const [notice, setNotice] = useState('');
   const [run, actionError] = useAction();
@@ -107,19 +150,30 @@ export default function Transactions({ month }) {
     reload();
   });
 
+  // El monto de un ajuste ya tiene signo.
+  const amountText = (t) => (t.type === 'adjustment' && t.amount < 0
+    ? `−${money(-t.amount, t.currency)}`
+    : `${t.type === 'adjustment' ? '+' : SIGNS[t.type]}${money(t.amount, t.currency)}`);
+
   const table = (rows) => (
-    <div className="scroll"><table className="cards">
-      <thead><tr><th>Fecha</th><th>Tipo</th><th>Detalle</th><th>Categoría</th><th>Cuenta</th><th className="num">Monto</th><th><span className="sr">Acciones</span></th></tr></thead>
+    <div className="scroll"><table className="cards movements">
+      <thead><tr><th>Fecha</th><th>Tipo</th><th>Detalle</th><th>Categoría</th><th>Cuenta</th><th className="num">Monto</th><th className="actions-head">Acciones</th></tr></thead>
       <tbody>{rows.map((t) => (
         <tr key={t._id}>
-          <td className="c-date">{t.date}</td><td className="c-type">{LABELS[t.type]}</td>
+          <td className="c-date">{t.date}</td>
+          <td className="c-type"><span className={`badge ${t.type}`}>{LABELS[t.type]}</span></td>
           <td className="c-detail">{t.merchant || t.note || '—'}</td>
-          <td className="c-category">{categoryNames.get(t.categoryId)?.name || '—'}</td>
+          <td className="c-category"><CategoryCell transaction={t} names={categoryNames} /></td>
           <td className="c-account">{accountNames.get(t.accountId)?.name || '—'}{t.toAccountId && ` → ${accountNames.get(t.toAccountId)?.name}`}</td>
-          <td className="num c-amount">{money(t.amount, t.currency)}</td>
-          <td className="actions c-actions">
-            {t.type !== 'adjustment' && <button className="link" onClick={() => openForm(t)}>{t.status === 'pending' ? 'Revisar' : 'Editar'}</button>}
-            <button className="link danger" onClick={() => remove(t)}>Eliminar</button>
+          <td className={`num c-amount ${t.type === 'income' ? 'in' : ''}`}>{amountText(t)}</td>
+          <td className="c-actions">
+            <div className="row-actions">
+              {t.receiptId && <RowAction icon="receipt" label="Comprobante" onClick={() => setReceiptId(t.receiptId)} />}
+              {t.type !== 'adjustment' && (t.status === 'pending'
+                ? <RowAction icon="check" label="Revisar" tone="ok" onClick={() => openForm(t)} />
+                : <RowAction icon="pen" label="Editar" onClick={() => openForm(t)} />)}
+              <RowAction icon="trash" label="Eliminar" tone="danger" onClick={() => remove(t)} />
+            </div>
           </td>
         </tr>
       ))}</tbody>
@@ -130,9 +184,11 @@ export default function Transactions({ month }) {
     <>
       {actionError}
       <NewButton label="Nuevo movimiento" onClick={() => openForm(null)} />
+      {receiptId && <ReceiptViewer id={receiptId} onClose={() => setReceiptId(null)} />}
       {(creating || editing) && (
         <Modal title={editing ? 'Editar movimiento' : 'Nuevo movimiento'} onClose={close}>
           {formError}
+          {editing?.receiptId && <ReceiptPeek id={editing.receiptId} />}
           <Editor key={editing?._id || 'new'} initial={editing} accounts={accounts} categories={categories}
             onSave={save} onCancel={close} />
         </Modal>

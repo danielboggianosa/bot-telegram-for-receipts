@@ -12,6 +12,7 @@ COPY package*.json ./
 RUN npm ci --omit=dev
 COPY src ./src
 COPY --from=web /web/dist ./web/dist
+RUN mkdir backups && chown node:node backups
 USER node
 EXPOSE 3000
 CMD ["node", "src/index.js"]

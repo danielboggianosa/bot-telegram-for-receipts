@@ -1,5 +1,5 @@
 import { byId, money, useData } from '../lib';
-import { Status } from '../ui';
+import { CategoryCell, Status } from '../ui';
 
 export default function Statement({ account, accounts, month }) {
   const { data, error } = useData([`/accounts/${account._id}/statement?month=${month}`, '/categories']);
@@ -27,7 +27,7 @@ export default function Statement({ account, accounts, month }) {
           <tbody>{statement.entries.map((t) => (
             <tr key={t._id}>
               <td className="c-date">{t.date}</td><td className="c-detail">{describe(t)}</td>
-              <td className="c-category">{categoryNames.get(t.categoryId)?.name || '—'}</td>
+              <td className="c-category"><CategoryCell transaction={t} names={categoryNames} /></td>
               <td className={`num c-amount ${t.change > 0 ? 'in' : ''}`}>{t.change > 0 ? '+' : '−'}{show(Math.abs(t.change))}</td>
               <td className="num c-balance">{show(t.balance)}</td>
             </tr>

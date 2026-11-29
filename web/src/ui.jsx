@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { money } from './lib';
 
 // Espacio de la barra superior donde cada vista coloca su botón principal.
 export const ActionSlot = createContext(null);
@@ -7,7 +8,9 @@ export const ActionSlot = createContext(null);
 export function NewButton({ label, onClick }) {
   const slot = useContext(ActionSlot);
   return slot && createPortal(
-    <button type="button" className="new-button" onClick={onClick}><Icon name="plus" /> {label}</button>,
+    <button type="button" className="new-button" aria-label={label} onClick={onClick}>
+      <Icon name="plus" /> <span className="full">{label}</span><span className="short">Nuevo</span>
+    </button>,
     slot,
   );
 }
@@ -70,6 +73,25 @@ export const Stat = ({ tone, icon, label, value, children }) => (
     </div>
     <span className="stat-icon"><Icon name={icon} /></span>
   </div>
+);
+
+// Categoría de un movimiento; si está dividido, cada parte con su monto.
+export function CategoryCell({ transaction: t, names }) {
+  if (!t.splits?.length) return names.get(t.categoryId)?.name || '—';
+  return (
+    <span className="split-list">
+      {t.splits.map((s) => (
+        <span key={s.categoryId}>{names.get(s.categoryId)?.name || 'Sin categoría'} <b>{money(s.amount, t.currency)}</b></span>
+      ))}
+    </span>
+  );
+}
+
+// Botón de acción de una fila: solo icono en escritorio; icono y texto en celular.
+export const RowAction = ({ icon, label, tone = '', ...props }) => (
+  <button type="button" className={`row-action ${tone}`} title={label} aria-label={label} {...props}>
+    <Icon name={icon} /><span>{label}</span>
+  </button>
 );
 
 export const Field = ({ label, children }) => <label className="field"><span>{label}</span>{children}</label>;

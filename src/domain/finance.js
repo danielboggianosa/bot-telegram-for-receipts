@@ -7,6 +7,11 @@ const sum = (list) => list.reduce((total, t) => total + t.amount, 0);
 // Efecto en la cuenta de origen. El monto de un ajuste ya tiene signo.
 const sourceEffect = (t) => (t.type === 'income' || t.type === 'adjustment' ? t.amount : -t.amount);
 
+// Cada movimiento dividido cuenta en cada categoría solo por su parte.
+const byCategoryParts = (list) => list.flatMap((t) => (t.splits?.length
+    ? t.splits.map((s) => ({ ...t, categoryId: s.categoryId, amount: s.amount }))
+    : [t]));
+
 function accountBalances(accounts, transactions) {
     const balances = new Map(accounts.map((a) => [String(a._id), a.initialBalance]));
     const add = (id, delta) => {
@@ -63,7 +68,9 @@ function budgetLevel(spent, limit) {
 }
 
 function budgetProgress(budgets, transactions, month) {
-    const expenses = confirmed(transactions).filter((t) => t.type === 'expense' && t.date.startsWith(month));
+    const expenses = byCategoryParts(
+        confirmed(transactions).filter((t) => t.type === 'expense' && t.date.startsWith(month)),
+    );
     return budgets.map((budget) => {
         const spent = sum(expenses.filter(
             (t) => t.currency === budget.currency && key(t.categoryId) === key(budget.categoryId),
@@ -112,7 +119,7 @@ function analyze(transactions, month, currency) {
     const inMonth = (m, type) => all.filter((t) => t.type === type && t.date.startsWith(m));
     const expenses = inMonth(month, 'expense');
     const previous = inMonth(addMonths(month, -1), 'expense');
-    const previousByCategory = new Map(groupTotals(previous, (t) => key(t.categoryId)).map((g) => [g.key, g.total]));
+    const previousByCategory = new Map(groupTotals(byCategoryParts(previous), (t) => key(t.categoryId)).map((g) => [g.key, g.total]));
     const window = lastMonths(month, 6);
 
     return {
@@ -121,7 +128,7 @@ function analyze(transactions, month, currency) {
         expense: sum(expenses),
         income: sum(inMonth(month, 'income')),
         previousExpense: sum(previous),
-        byCategory: groupTotals(expenses, (t) => key(t.categoryId)).map((g) => ({
+        byCategory: groupTotals(byCategoryParts(expenses), (t) => key(t.categoryId)).map((g) => ({
             categoryId: g.key, total: g.total, count: g.count, previous: previousByCategory.get(g.key) || 0,
         })),
         trend: window.map((m) => ({ month: m, expense: sum(inMonth(m, 'expense')), income: sum(inMonth(m, 'income')) })),

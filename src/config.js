@@ -15,6 +15,7 @@ const config = {
     panelToken: env.PANEL_TOKEN || '',
     port: Number(env.PORT) || 3000,
     timezone: env.APP_TIMEZONE || 'America/Lima',
+    backupDir: env.BACKUP_DIR || 'backups',
     mongoUri: mongoUri(),
     aws: {
         accessKeyId: env.AWS_API_KEY,

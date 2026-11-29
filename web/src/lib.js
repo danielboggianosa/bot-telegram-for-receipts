@@ -4,6 +4,28 @@ const TOKEN = 'panelToken';
 export const getToken = () => localStorage.getItem(TOKEN) || '';
 export const setToken = (value) => (value ? localStorage.setItem(TOKEN, value) : localStorage.removeItem(TOKEN));
 
+export async function apiBlob(path) {
+  const response = await fetch(`/api${path}`, { headers: { Authorization: `Bearer ${getToken()}` } });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.error || 'No se pudo descargar el archivo');
+  }
+  return response.blob();
+}
+
+export async function apiUpload(path, file) {
+  const response = await fetch(`/api${path}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${getToken()}`, 'Content-Type': 'application/zip' },
+    body: file,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'No se pudo subir el archivo');
+  return data;
+}
+
+export const count = (value) => value.toLocaleString('es-PE');
+
 export async function api(path, { method = 'GET', body } = {}) {
   const response = await fetch(`/api${path}`, {
     method,

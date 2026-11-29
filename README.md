@@ -25,10 +25,32 @@ Bot de Telegram que lee fotos de comprobantes y panel web para cuentas, movimien
 - Un gasto sin cuenta cuenta en presupuestos y análisis, pero no cambia ningún saldo.
 - En una tarjeta de crédito se registran la línea y la deuda actual. Las compras reducen el disponible; el pago de la tarjeta se registra como transferencia desde otra cuenta.
 - **Ajustar saldo** (en Cuentas) registra la diferencia con el saldo real. No cuenta como gasto ni ingreso, y se puede deshacer eliminando el ajuste en Movimientos.
+- Al editar un gasto o ingreso se puede dividir entre varias categorías. Sigue siendo un solo movimiento; cada categoría y su presupuesto reciben solo su parte.
+- **Tokens** muestra el consumo que informa OpenAI en cada llamada, por comprobante, por mes y global. Solo mide desde que existe esta función.
+- En **Movimientos**, «Comprobante» muestra la foto, el texto extraído y sus tokens. El servidor lee la imagen de S3, así que el usuario IAM necesita `s3:GetObject` sobre `recibos/*` además de `s3:PutObject`.
 - El bot avisa al llegar al 80 % de un presupuesto y al superarlo.
 - Los recibos de la versión anterior se importan desde **Movimientos** como pendientes. Haz antes una copia de la base de datos.
 
 El puerto solo se publica en `127.0.0.1`. Para acceder desde fuera, usa un proxy con HTTPS.
+
+## Exportar y mudar tus datos
+
+En **Datos** (en celular, el icono de base de datos del encabezado) se descarga un ZIP con los datos en JSON y CSV y las imágenes. No incluye `.env` ni claves. Revisa `manifest.json`: lista las imágenes que no se pudieron incluir.
+
+**Importar desde el panel:** en **Datos**, elige el ZIP y pulsa «Revisar archivo»; eso no cambia nada. En una base vacía se restaura directamente. Si ya hay datos, hay que escribir `REEMPLAZAR`: se sustituye todo (no se combinan datos). Antes se guarda una copia sin imágenes en el volumen `backups`:
+
+    docker compose cp recibos.bot:/app/backups ./backups
+
+No envíes recibos al bot mientras importas. También puedes restaurar por consola, solo sobre una base vacía:
+
+1. Configura `.env` y arranca la app. La base debe estar vacía. Para que no entren datos durante la restauración, deja `BOT_TOKEN` vacío hasta terminar.
+2. Ejecuta, cambiando la ruta del archivo:
+
+       docker compose run --rm -v /ruta/respaldo.zip:/tmp/respaldo.zip:ro recibos.bot node src/scripts/restore.js /tmp/respaldo.zip
+
+   Añade `--images` al final para subir también las imágenes al bucket configurado (con las mismas rutas; el usuario IAM necesita `s3:PutObject` sobre esa carpeta). No lo uses si vas a seguir con el mismo bucket.
+
+La restauración rechaza una base con datos. Para otra aplicación, usa los archivos de `csv/`.
 
 ## Pruebas
 

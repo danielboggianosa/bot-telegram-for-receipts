@@ -7,6 +7,18 @@ const check = (condition, message) => {
     if (!condition) throw new ValidationError(message);
 };
 
+function validateSplits({ type, amount, splits }) {
+    if (splits === undefined || splits === null) return;
+    check(Array.isArray(splits), 'División no válida');
+    if (!splits.length) return;
+    check(type === 'expense' || type === 'income', 'Solo los gastos e ingresos se pueden dividir');
+    check(splits.length >= 2, 'Una división necesita al menos dos categorías');
+    check(splits.every((s) => s?.categoryId), 'Cada parte necesita una categoría');
+    check(splits.every((s) => Number.isSafeInteger(s.amount) && s.amount > 0), 'Cada parte necesita un monto mayor que cero');
+    check(new Set(splits.map((s) => String(s.categoryId))).size === splits.length, 'No repitas categorías en la división');
+    check(splits.reduce((total, s) => total + s.amount, 0) === amount, 'Las partes deben sumar el monto total');
+}
+
 // Reglas de un movimiento. `accounts` es un Map id -> cuenta.
 function validateTransaction(t, accounts) {
     check(['expense', 'income', 'transfer', 'adjustment'].includes(t.type), 'Tipo de movimiento no válido');
@@ -19,6 +31,8 @@ function validateTransaction(t, accounts) {
         check(Number.isSafeInteger(t.amount) && t.amount > 0, 'El monto debe ser mayor que cero');
     }
     check(CURRENCIES.includes(t.currency), 'Moneda no válida');
+
+    validateSplits(t);
 
     const account = t.accountId ? accounts.get(String(t.accountId)) : null;
     check(!t.accountId || account, 'La cuenta no existe');

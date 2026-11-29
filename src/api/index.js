@@ -1,7 +1,16 @@
 const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const { pipeline } = require('stream/promises');
+const { Transform } = require('stream');
 const { timingSafeEqual, createHash } = require('crypto');
 const express = require('express');
-const { Account, Category, Transaction, Budget, Receipt } = require('../models');
+const { Account, Category, Transaction, Budget, Receipt, AiUsage } = require('../models');
+const { sumUsage, usageReport } = require('../domain/usage');
+const { readImage } = require('../services/storage');
+const { writeBackup } = require('../services/backup');
+const { restoreBackup, previewBackup, BackupError } = require('../services/restore');
+const { uploadImage } = require('../services/storage');
 const { accountBalances, accountStatement, creditStatus, budgetProgress, analyze } = require('../domain/finance');
 const { CURRENCIES } = require('../domain/money');
 const { isMonth, today } = require('../domain/dates');
@@ -13,7 +22,38 @@ const hash = (value) => createHash('sha256').update(value).digest();
 const pick = (body, fields) => Object.fromEntries(Object.entries(body || {}).filter(([k]) => fields.includes(k)));
 const found = (res, doc) => (doc ? res.json(doc) : res.status(404).json({ error: 'No encontrado' }));
 
-function createApp({ panelToken, timezone }) {
+const MAX_UPLOAD = 500 * 1024 * 1024;
+
+// Guarda el ZIP recibido en un archivo temporal, usa `handler` y siempre lo borra.
+async function withUpload(req, handler) {
+    check(req.is('application/zip'), 'Envía un archivo .zip');
+    const folder = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'import-'));
+    const file = path.join(folder, 'respaldo.zip');
+    let size = 0;
+    const limit = new Transform({
+        transform(chunk, encoding, done) {
+            size += chunk.length;
+            done(size > MAX_UPLOAD ? new BackupError('El archivo supera los 500 MB') : null, chunk);
+        },
+    });
+    try {
+        await pipeline(req, limit, fs.createWriteStream(file));
+        return await handler(file);
+    } finally {
+        await fs.promises.rm(folder, { recursive: true, force: true });
+    }
+}
+
+// Copia de los datos (sin imágenes) previa a un reemplazo.
+async function saveSafetyCopy(directory) {
+    await fs.promises.mkdir(directory, { recursive: true });
+    const name = `antes-de-importar-${new Date().toISOString().replace(/[:.]/g, '-')}.zip`;
+    await writeBackup(fs.createWriteStream(path.join(directory, name), { mode: 0o600 }), { readImage: null });
+    return name;
+}
+
+function createApp({ panelToken, timezone, backupDir = 'backups' }) {
+    let importing = false;
     const app = express();
     app.use(express.json({ limit: '100kb' }));
 
@@ -99,7 +139,9 @@ function createApp({ panelToken, timezone }) {
     api.patch('/categories/:id', async (req, res) => found(res, await Category.findByIdAndUpdate(
         req.params.id, pick(req.body, ['name']), { returnDocument: 'after', runValidators: true })));
     api.delete('/categories/:id', async (req, res) => {
-        const used = await Transaction.exists({ categoryId: req.params.id })
+        const used = await Transaction.exists({
+            $or: [{ categoryId: req.params.id }, { 'splits.categoryId': req.params.id }],
+        })
             || await Budget.exists({ categoryId: req.params.id });
         check(!used, 'La categoría tiene movimientos o presupuestos');
         found(res, await Category.findByIdAndDelete(req.params.id));
@@ -143,8 +185,88 @@ function createApp({ panelToken, timezone }) {
     });
 
     // Recibos
-    api.get('/receipts/:id', async (req, res) =>
-        found(res, await Receipt.findOne({ id: String(req.params.id) }, { chat: 0 })));
+    api.get('/receipts/:id', async (req, res) => {
+        const receipt = await Receipt.findOne({ id: String(req.params.id) }, { chat: 0 }).lean();
+        if (!receipt) return found(res, null);
+        const calls = await AiUsage.find({ receiptId: receipt.id }).lean();
+        res.json({
+            id: receipt.id,
+            merchant: receipt.store?.name || '',
+            number: receipt.invoice?.number || '',
+            text: receipt.data_in_text || '',
+            hasImage: Boolean(receipt.image_key),
+            usage: calls.length ? sumUsage(calls) : null,
+        });
+    });
+    // La imagen pasa por el servidor: el bucket sigue privado y se exige la clave del panel.
+    api.get('/receipts/:id/image', async (req, res) => {
+        const receipt = await Receipt.findOne({ id: String(req.params.id) }, { image_key: 1 }).lean();
+        if (!receipt?.image_key) return res.status(404).json({ error: 'Este recibo no tiene imagen' });
+        let image;
+        try {
+            image = await readImage(receipt.image_key);
+        } catch (error) {
+            console.error('No se pudo leer la imagen de S3:', error.name);
+            const reason = error.name === 'AccessDenied' ? 'falta el permiso s3:GetObject' : error.name;
+            return res.status(502).json({ error: `No se pudo obtener la imagen de S3 (${reason})` });
+        }
+        res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+        res.send(image);
+    });
+
+    // Exportación
+    api.get('/export', async (req, res) => {
+        const withImages = req.query.images !== '0';
+        const suffix = withImages ? 'completo' : 'sin-imagenes';
+        res.set({
+            'Content-Type': 'application/zip',
+            'Content-Disposition': `attachment; filename="mis-finanzas-${today(timezone)}-${suffix}.zip"`,
+            'Cache-Control': 'private, no-store',
+        });
+        try {
+            await writeBackup(res, { readImage: withImages ? readImage : null });
+        } catch (error) {
+            console.error('Falló la exportación:', error.message);
+            // Si ya se envió parte del ZIP, se corta la conexión para que no parezca completo.
+            if (res.headersSent) return res.destroy();
+            res.removeHeader('Content-Disposition');
+            res.status(500).json({ error: 'No se pudo generar la exportación' });
+        }
+    });
+    api.get('/export/summary', async (req, res) => {
+        const [accounts, transactions, categories, budgets, receipts, images] = await Promise.all([
+            Account.countDocuments(), Transaction.countDocuments(), Category.countDocuments(), Budget.countDocuments(),
+            Receipt.countDocuments(), Receipt.countDocuments({ image_key: { $nin: [null, ''] } }),
+        ]);
+        res.json({ accounts, transactions, categories, budgets, receipts, images });
+    });
+
+    // Importación
+    api.post('/import/preview', async (req, res) => res.json(await withUpload(req, previewBackup)));
+    api.post('/import', async (req, res) => {
+        if (importing) return res.status(409).json({ error: 'Ya hay una importación en curso' });
+        importing = true;
+        try {
+            res.json(await withUpload(req, (file) => restoreBackup(file, {
+                replace: req.query.confirm === 'REEMPLAZAR',
+                uploadImage: req.query.images === '1' ? uploadImage : undefined,
+                beforeReplace: () => saveSafetyCopy(backupDir),
+            })));
+        } finally {
+            importing = false;
+        }
+    });
+
+    // Consumo de tokens
+    api.get('/usage', async (req, res) => {
+        const month = monthOf(req);
+        const entries = await AiUsage.find().sort({ createdAt: -1 }).lean();
+        res.json({
+            ...usageReport(entries, month),
+            entries: entries.filter((e) => e.date.startsWith(month)),
+            unmeasured: await Receipt.countDocuments({ id: { $nin: entries.map((e) => e.receiptId).filter(Boolean) } }),
+        });
+    });
     api.post('/receipts/import', async (req, res) => res.json(await importExistingReceipts(today(timezone))));
 
     api.use((req, res) => res.status(404).json({ error: 'No encontrado' }));
@@ -152,7 +274,7 @@ function createApp({ panelToken, timezone }) {
     app.use(express.static(path.join(__dirname, '../../web/dist')));
 
     app.use((error, req, res, next) => {
-        if (error instanceof ValidationError || error.name === 'ValidationError' || error.name === 'CastError') {
+        if (error instanceof ValidationError || error instanceof BackupError || error.name === 'ValidationError' || error.name === 'CastError') {
             return res.status(400).json({ error: error.message });
         }
         if (error.code === 11000) return res.status(409).json({ error: 'Ya existe un registro igual' });

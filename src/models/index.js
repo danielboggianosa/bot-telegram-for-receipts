@@ -32,6 +32,8 @@ const transactionSchema = new Schema({
     toAccountId: ref('Account'),
     toAmount: { type: Number, default: null },
     categoryId: ref('Category'),
+    // Reparto del monto entre varias categorías; si existe, categoryId queda vacío.
+    splits: [{ _id: false, categoryId: ref('Category'), amount: Number }],
     merchant: { type: String, default: '', maxlength: 200 },
     note: { type: String, default: '', maxlength: 500 },
     receiptId: { type: String },
@@ -80,6 +82,20 @@ const Receipt = mongoose.model('Receipt', new Schema({
     chat: { id: Number, first_name: String, last_name: String, username: String, type: { type: String } },
 }));
 
+// Una fila por llamada a OpenAI, termine o no en un recibo.
+const AiUsage = mongoose.model('AiUsage', new Schema({
+    date: { type: String, required: true, index: true },
+    model: String,
+    status: { type: String, enum: ['saved', 'unreadable', 'duplicate', 'error'], default: 'error' },
+    receiptId: { type: String, default: null, index: true },
+    merchant: { type: String, default: '' },
+    input: Number,
+    output: Number,
+    total: Number,
+    cached: Number,
+    reasoning: Number,
+}, { timestamps: true }));
+
 const DEFAULT_CATEGORIES = {
     expense: ['Alimentación', 'Restaurantes', 'Transporte', 'Vivienda', 'Servicios', 'Salud', 'Educación',
         'Ropa', 'Entretenimiento', 'Tecnología', 'Otros'],
@@ -92,4 +108,4 @@ async function seedCategories() {
         .flatMap(([kind, names]) => names.map((name) => ({ name, kind }))));
 }
 
-module.exports = { Account, Category, Transaction, Budget, Receipt, seedCategories };
+module.exports = { DEFAULT_CATEGORIES, Account, Category, Transaction, Budget, Receipt, AiUsage, seedCategories };

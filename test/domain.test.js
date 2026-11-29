@@ -1,6 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { toCents, normalizeCurrency } = require('../src/domain/money');
+const { validateTransaction } = require('../src/domain/validation');
+const { parseUsage, usageReport } = require('../src/domain/usage');
+const { toCsv } = require('../src/domain/csv');
 const { isDate, addMonths } = require('../src/domain/dates');
 const { normalizeReceipt, receiptTotalCents, isAmbiguousPayment, matchAccount } = require('../src/domain/receipt');
 const { accountBalances, accountStatement, creditStatus, budgetProgress, analyze } = require('../src/domain/finance');
@@ -69,6 +72,52 @@ test('ajustes de saldo: cambian el saldo, no los análisis', () => {
     assert.equal(accountStatement({ _id: 'a', initialBalance: 1000 }, list, '2026-11').closing, 1300);
     const report = analyze(list, '2026-11', 'PEN');
     assert.deepEqual([report.expense, report.income], [0, 0]);
+});
+
+test('división por categorías: un movimiento, varios presupuestos', () => {
+    const split = tx({ amount: 1000, categoryId: null, merchant: 'Wong', accountId: 'a',
+        splits: [{ categoryId: 'food', amount: 700 }, { categoryId: 'home', amount: 300 }] });
+    const report = analyze([split], '2026-11', 'PEN');
+    assert.equal(report.expense, 1000);
+    assert.deepEqual(report.byCategory.map((c) => [c.categoryId, c.total]), [['food', 700], ['home', 300]]);
+    assert.deepEqual([report.topMerchants[0].total, report.topMerchants[0].count], [1000, 1]);
+    const progress = budgetProgress(
+        ['food', 'home'].map((categoryId) => ({ _id: categoryId, categoryId, currency: 'PEN', amount: 1000 })),
+        [split], '2026-11');
+    assert.deepEqual(progress.map((p) => p.spent), [700, 300]);
+    assert.equal(accountBalances([{ _id: 'a', initialBalance: 5000 }], [split]).get('a'), 4000);
+});
+
+test('división por categorías: reglas', () => {
+    const accounts = new Map();
+    const part = (categoryId, amount) => ({ categoryId, amount });
+    const check = (splits, over) => () => validateTransaction(tx({ splits, ...over }), accounts);
+    assert.doesNotThrow(check([part('a', 600), part('b', 400)]));
+    assert.throws(check([part('a', 600), part('b', 300)]), /sumar el monto total/);
+    assert.throws(check([part('a', 1000)]), /al menos dos/);
+    assert.throws(check([part('a', 500), part('a', 500)]), /No repitas/);
+    assert.throws(check([part('a', 1100), part('b', -100)]), /mayor que cero/);
+    assert.throws(check([part('a', 500), part(null, 500)]), /necesita una categoría/);
+    assert.throws(check([part('a', 500), part('b', 500)], { type: 'adjustment', accountId: 'x' }), /se pueden dividir/);
+});
+
+test('consumo de tokens: por mes, global y promedio por recibo', () => {
+    const parsed = parseUsage({ prompt_tokens: 1000, completion_tokens: 500, total_tokens: 1500,
+        completion_tokens_details: { reasoning_tokens: 200 }, prompt_tokens_details: { cached_tokens: 100 } });
+    assert.deepEqual(parsed, { input: 1000, output: 500, total: 1500, cached: 100, reasoning: 200 });
+    assert.equal(parseUsage(undefined).total, 0);
+    const report = usageReport([
+        { ...parsed, date: '2026-11-02', model: 'm', status: 'saved' },
+        { ...parsed, date: '2026-11-03', model: 'm', status: 'unreadable' },
+        { ...parsed, date: '2026-10-03', model: 'm', status: 'saved' },
+    ], '2026-11');
+    assert.deepEqual([report.global.calls, report.global.total, report.month.total, report.averagePerReceipt], [3, 4500, 3000, 1500]);
+    assert.deepEqual(report.byMonth.map((m) => m.key), ['2026-11', '2026-10']);
+});
+
+test('CSV: escapa separadores y neutraliza fórmulas, sin tocar números negativos', () => {
+    const csv = toCsv(['a', 'b'], [{ a: '=HYPERLINK("x")', b: -5 }, { a: 'uno, "dos"\nsalto', b: null }]);
+    assert.equal(csv, '\uFEFFa,b\r\n"\'=HYPERLINK(""x"")",-5\r\n"uno, ""dos""\nsalto",\r\n');
 });
 
 test('presupuestos separan moneda, mes y estado', () => {

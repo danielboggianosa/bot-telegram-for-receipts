@@ -7,6 +7,8 @@ import Transactions from './pages/Transactions';
 import Accounts from './pages/Accounts';
 import Budgets from './pages/Budgets';
 import Categories from './pages/Categories';
+import Usage from './pages/Usage';
+import Data from './pages/Data';
 import '@fontsource/nunito/400.css';
 import '@fontsource/nunito/600.css';
 import '@fontsource/nunito/700.css';
@@ -21,6 +23,9 @@ const PAGES = {
   Presupuestos: { Component: Budgets, icon: 'chart-pie', filters: ['month'] },
   Cuentas: { Component: Accounts, icon: 'wallet', filters: ['month'] },
   Categorías: { Component: Categories, icon: 'tags', filters: [] },
+  Tokens: { Component: Usage, icon: 'microchip', filters: ['month'] },
+  // En celular se abre desde el encabezado para no saturar la barra inferior.
+  Datos: { Component: Data, icon: 'database', filters: [], headerOnMobile: true },
 };
 
 const Brand = () => (
@@ -71,8 +76,8 @@ function App() {
       <aside className="sidebar">
         <Brand />
         <nav aria-label="Secciones">
-          {Object.entries(PAGES).map(([name, { icon }]) => (
-            <button key={name} className={name === page ? 'active' : ''} aria-current={name === page ? 'page' : undefined}
+          {Object.entries(PAGES).map(([name, { icon, headerOnMobile }]) => (
+            <button key={name} className={`${name === page ? 'active' : ''} ${headerOnMobile ? 'desktop-only' : ''}`} aria-current={name === page ? 'page' : undefined}
               onClick={() => { setPage(name); window.scrollTo(0, 0); }}><Icon name={icon} /><span>{name}</span></button>
           ))}
         </nav>
@@ -91,6 +96,9 @@ function App() {
             )}
           </div>
           <div className="page-action" ref={setActionSlot} />
+          <button className="link to-data" aria-label="Exportar datos" onClick={() => { setPage('Datos'); window.scrollTo(0, 0); }}>
+            <Icon name="database" />
+          </button>
           <button className="link logout" aria-label="Salir" onClick={() => { setToken(''); setLogged(false); }}>
             <Icon name="right-from-bracket" /> <span>Salir</span>
           </button>

@@ -4,6 +4,9 @@ services:
     build: .
     restart: always
     env_file: .env
+    volumes:
+      # Copias automáticas previas a una importación que reemplaza datos.
+      - backups:/app/backups
     ports:
       # Solo accesible desde este equipo. Para exponerlo, usa un proxy con HTTPS.
       - "127.0.0.1:3000:3000"
@@ -18,4 +21,5 @@ services:
       - mongo-data:/data/db
 
 volumes:
+  backups:
   mongo-data:

@@ -3,19 +3,25 @@ const { validateTransaction, check } = require('../domain/validation');
 const { budgetProgress } = require('../domain/finance');
 
 const FIELDS = ['type', 'status', 'date', 'amount', 'currency', 'accountId', 'toAccountId', 'toAmount',
-    'categoryId', 'merchant', 'note'];
+    'categoryId', 'splits', 'merchant', 'note'];
 
 async function validate(data) {
     const accounts = await Account.find().lean();
     validateTransaction(data, new Map(accounts.map((a) => [String(a._id), a])));
-    if (data.categoryId) check(await Category.exists({ _id: data.categoryId }), 'La categoría no existe');
+    const kind = data.type;
+    const ids = data.splits?.length ? data.splits.map((s) => s.categoryId) : [data.categoryId].filter(Boolean);
+    if (!ids.length) return;
+    const matching = await Category.countDocuments({ _id: { $in: ids.map(String) }, kind });
+    check(matching === ids.length, 'La categoría no existe o no corresponde al tipo de movimiento');
 }
 
-// Solo gastos e ingresos llevan categoría; solo las transferencias llevan destino.
+// Solo gastos e ingresos llevan categoría o división; solo las transferencias llevan destino.
 function clean(data) {
-    if (data.type === 'transfer') return { ...data, categoryId: null };
+    const uncategorized = { categoryId: null, splits: [] };
+    if (data.type === 'transfer') return { ...data, ...uncategorized };
     const base = { ...data, toAccountId: null, toAmount: null };
-    return data.type === 'adjustment' ? { ...base, categoryId: null } : base;
+    if (data.type === 'adjustment') return { ...base, ...uncategorized };
+    return data.splits?.length ? { ...base, categoryId: null } : base;
 }
 
 async function createTransaction(input) {
@@ -34,14 +40,23 @@ async function updateTransaction(id, changes) {
     return current.save();
 }
 
-async function budgetStatusFor(transaction) {
-    if (transaction.type !== 'expense' || transaction.status !== 'confirmed' || !transaction.categoryId) return null;
+// Estado de los presupuestos afectados por un gasto (uno por cada categoría que toque).
+async function budgetStatusesFor(transaction) {
+    if (transaction.type !== 'expense' || transaction.status !== 'confirmed') return [];
+    const ids = transaction.splits?.length
+        ? transaction.splits.map((s) => s.categoryId)
+        : [transaction.categoryId].filter(Boolean);
+    const budgets = await Budget.find({ categoryId: { $in: ids }, currency: transaction.currency }).lean();
+    if (!budgets.length) return [];
+
     const month = transaction.date.slice(0, 7);
-    const budget = await Budget.findOne({ categoryId: transaction.categoryId, currency: transaction.currency }).lean();
-    if (!budget) return null;
-    const expenses = await Transaction.find({ categoryId: budget.categoryId, date: { $regex: `^${month}` } }).lean();
-    const category = await Category.findById(budget.categoryId).lean();
-    return { ...budgetProgress([budget], expenses, month)[0], month, category: category?.name };
+    const [expenses, categories] = await Promise.all([
+        Transaction.find({ type: 'expense', date: { $regex: `^${month}` } }).lean(),
+        Category.find({ _id: { $in: ids } }).lean(),
+    ]);
+    const names = new Map(categories.map((c) => [String(c._id), c.name]));
+    return budgetProgress(budgets, expenses, month)
+        .map((status) => ({ ...status, month, category: names.get(status.categoryId) }));
 }
 
-module.exports = { createTransaction, updateTransaction, budgetStatusFor, FIELDS };
+module.exports = { createTransaction, updateTransaction, budgetStatusesFor, FIELDS };

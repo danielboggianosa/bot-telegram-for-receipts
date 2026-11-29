@@ -41,7 +41,8 @@ button.link.danger { color: var(--danger-text); }
 .page-action:empty { display: none; }
 .page-action:empty + .logout { margin-left: auto; }
 .new-button { white-space: nowrap; }
-.app-title { display: none; }
+.new-button .short { display: none; }
+.app-title, .to-data { display: none; }
 main { max-width: 1200px; margin: 0 auto; padding: 1.5rem; }
 
 /* Tarjetas */
@@ -117,6 +118,42 @@ tbody tr:hover { background: var(--gray-100); }
 @media (max-width: 1099px) { .account-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 639px) { .account-grid { grid-template-columns: minmax(0, 1fr); } }
 
+/* División por categorías */
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+.wide, .split { grid-column: 1 / -1; }
+.split { margin: 0; min-width: 0; padding: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--gray-100); display: flex; flex-direction: column; gap: 0.6rem; }
+.split legend { padding: 0 0.35rem; font-size: 0.8rem; font-weight: 800; color: var(--link); }
+.split-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 9rem) 2.25rem 2.25rem; gap: 0.4rem; align-items: center; }
+.split-row button.link { min-height: 2.5rem; }
+.split-status { margin: 0; font-weight: 700; color: var(--danger-text); }
+.split-status.ok { color: var(--success-text); }
+.split-list { display: flex; flex-direction: column; gap: 0.1rem; }
+
+/* Tablas: etiquetas y acciones por fila */
+td { vertical-align: middle; }
+.actions-head { text-align: right; }
+.movements th, .movements td { padding: 0.65rem 0.5rem; }
+.movements .c-date { font-variant-numeric: tabular-nums; color: var(--gray-600); }
+.movements .c-detail { min-width: 11rem; max-width: 18rem; white-space: normal; overflow-wrap: anywhere; font-weight: 700; color: var(--gray-900); }
+.movements .c-amount { font-weight: 800; }
+.badge { display: inline-block; padding: 0.1rem 0.55rem; border-radius: 1rem; font-size: 0.72rem; font-weight: 800; white-space: nowrap; background: var(--gray-200); color: var(--gray-800); }
+.badge.expense { background: #fdeae8; color: var(--danger-text); }
+.badge.income { background: #e1f7ee; color: var(--success-text); }
+.badge.transfer { background: #e3e9fb; color: var(--primary-dark); }
+.row-actions { display: flex; justify-content: flex-end; gap: 0.35rem; }
+.row-action { display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; width: 2.1rem; height: 2.1rem; padding: 0; background: #fff; border: 1px solid #d1d3e2; color: var(--link); }
+.row-action:hover { background: var(--link); border-color: var(--link); color: #fff; }
+.row-action.danger { color: var(--danger-text); }
+.row-action.danger:hover { background: var(--danger-text); border-color: var(--danger-text); color: #fff; }
+.row-action.ok { background: var(--success-text); border-color: var(--success-text); color: #fff; }
+.row-action span { display: none; }
+
+/* Comprobantes */
+.peek { margin-bottom: 1rem; }
+.receipt-image { display: block; max-width: 100%; max-height: 65vh; margin: 0 auto 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); }
+.receipt-text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 18rem; overflow: auto; padding: 0.75rem; background: var(--gray-100); border-radius: var(--radius); font: inherit; font-size: 0.85rem; }
+.download { display: inline-block; color: var(--link); font-weight: 700; }
+
 /* Ventanas modales */
 dialog { width: min(720px, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); padding: 0; border: 0; border-radius: var(--radius); box-shadow: 0 1rem 3rem rgb(0 0 0 / 30%); color: var(--gray-800); }
 dialog::backdrop { background: rgb(33 40 70 / 55%); }
@@ -183,7 +220,11 @@ body:has(dialog[open]) { overflow: hidden; }
   .cards .c-balance { grid-area: balance; justify-self: end; white-space: nowrap; }
   .cards .c-balance::before { content: 'Saldo '; }
   .cards.statement .c-balance { grid-column: 3 / -1; }
-  .cards .c-actions { grid-area: actions; justify-content: flex-end; gap: 1rem; }
+  .cards .c-actions { grid-area: actions; }
+  .cards .row-actions { margin-top: 0.5rem; }
+  .cards .row-action { flex: 1; width: auto; height: 2.75rem; font-size: 0.8rem; }
+  .cards .row-action span { display: inline; }
+  .movements .c-detail { min-width: 0; max-width: none; }
 
   /* Formularios como panel inferior */
   input, select { font-size: 16px; min-height: 2.75rem; }
@@ -191,7 +232,29 @@ body:has(dialog[open]) { overflow: hidden; }
   dialog[open] { animation: sheet 0.22s ease-out; }
   .modal-header { position: sticky; top: 0; z-index: 1; }
   .modal-body { padding-bottom: calc(1.25rem + env(safe-area-inset-bottom)); }
-  .modal-body .actions button:first-child { flex: 1; min-height: 3rem; }
+  .modal-body form > .actions button:first-child { flex: 1; min-height: 3rem; }
+  .split-row { grid-template-columns: minmax(0, 1fr) 2.5rem 2.5rem; }
+  .split-row select { grid-column: 1 / -1; }
 }
 @keyframes sheet { from { transform: translateY(100%); } }
 @media (prefers-reduced-motion: reduce) { dialog[open] { animation: none; } }
+@media (max-width: 767px) {
+  .sidebar nav button { font-size: 0.6rem; letter-spacing: -0.01em; }
+  .sidebar nav button i { width: 2.6rem; }
+}
+@media (max-width: 767px) {
+  .sidebar nav button.desktop-only { display: none; }
+  .topbar { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+  .to-data { display: block; grid-area: 1 / 3; min-width: 2.5rem; min-height: 2.5rem; font-size: 1.15rem; }
+  .topbar button.link.to-data { color: #fff; }
+  .topbar .logout, .page-action:empty + .to-data + .logout { grid-area: 1 / 4; }
+  .filters { grid-area: 2 / 1 / 3 / -1; }
+}
+.export-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.export-actions input { min-width: 0; max-width: 100%; }
+.import-preview { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; margin-top: 1rem; padding-top: 0.5rem; border-top: 1px solid var(--border); }
+.import-preview p { margin: 0.25rem 0; }
+.check { display: flex; gap: 0.5rem; align-items: flex-start; }
+.check input { min-height: auto; margin-top: 0.25rem; }
+button.destructive { background: var(--danger-text); border-color: var(--danger-text); }
+@media (max-width: 767px) { .new-button .full { display: none; } .new-button .short { display: inline; } }

@@ -1,7 +1,7 @@
 const { randomUUID } = require('crypto');
 const { Telegraf, Markup } = require('telegraf');
 const { config } = require('../config');
-const { Category, Account, Transaction } = require('../models');
+const { Category, Account, Transaction, AiUsage } = require('../models');
 const { normalizeReceipt } = require('../domain/receipt');
 const { formatMoney } = require('../domain/money');
 const { today } = require('../domain/dates');
@@ -9,14 +9,15 @@ const { ValidationError } = require('../domain/validation');
 const { readReceipt } = require('../services/vision');
 const { saveImage } = require('../services/storage');
 const { saveReceipt, findDuplicate, transactionFromReceipt } = require('../services/receipts');
-const { updateTransaction, budgetStatusFor } = require('../services/transactions');
+const { updateTransaction, budgetStatusesFor } = require('../services/transactions');
 
 async function budgetAlert(ctx, transaction) {
-    const status = await budgetStatusFor(transaction);
-    if (!status || status.level === 'ok') return;
-    const title = status.level === 'exceeded' ? '🚨 Presupuesto superado' : '⚠️ Presupuesto al 80 % o más';
-    await ctx.reply(`${title}: ${status.category} (${status.month})\n` +
-        `${formatMoney(status.spent, status.currency)} de ${formatMoney(status.limit, status.currency)}`);
+    for (const status of await budgetStatusesFor(transaction)) {
+        if (status.level === 'ok') continue;
+        const title = status.level === 'exceeded' ? '🚨 Presupuesto superado' : '⚠️ Presupuesto al 80 % o más';
+        await ctx.reply(`${title}: ${status.category} (${status.month})\n` +
+            `${formatMoney(status.spent, status.currency)} de ${formatMoney(status.limit, status.currency)}`);
+    }
 }
 
 const button = (label, ...data) => Markup.button.callback(label, data.join(':'));
@@ -25,7 +26,15 @@ const grid = (buttons) => Markup.inlineKeyboard(buttons, { columns: 2 });
 const accountsFor = (currency, excludeId) =>
     Account.find({ currency, archived: false, _id: { $ne: excludeId || null } }).lean();
 
+// La medición nunca debe impedir que se registre un gasto.
+const safely = (promise) => promise.catch((error) => {
+    console.error('No se pudo guardar el consumo de tokens:', error.message);
+    return null;
+});
+
 async function handlePhoto(ctx) {
+    let usage = null;
+    const track = (changes) => usage && safely(AiUsage.updateOne({ _id: usage._id }, changes).exec());
     try {
         const photo = ctx.message.photo.at(-1);
         const url = await ctx.telegram.getFileLink(photo.file_id);
@@ -34,14 +43,21 @@ async function handlePhoto(ctx) {
         const image = Buffer.from(await response.arrayBuffer());
 
         const categories = await Category.find({ kind: 'expense' }).lean();
-        const raw = await readReceipt(image, ctx.message.caption, categories.map((c) => c.name));
+        const raw = await readReceipt(image, ctx.message.caption, categories.map((c) => c.name), async (measured) => {
+            usage = await safely(AiUsage.create({ ...measured, date: today(config.timezone) }));
+        });
         if (!raw.success) {
+            await track({ status: 'unreadable' });
             return await ctx.reply(raw.message || 'No se ha reconocido el texto en la imagen');
         }
 
         const data = normalizeReceipt(raw);
         const duplicate = await findDuplicate(data);
-        if (duplicate) return await ctx.reply(`Este comprobante ya estaba registrado (ID: ${duplicate.id}).`);
+        if (duplicate) {
+            // Sin receiptId: es un intento aparte y no debe sumarse al consumo del recibo original.
+            await track({ status: 'duplicate', merchant: String(data.store?.name || '') });
+            return await ctx.reply(`Este comprobante ya estaba registrado (ID: ${duplicate.id}).`);
+        }
 
         data.image_key = await saveImage(`${randomUUID()}.jpg`, image);
         data.chat = { ...ctx.chat, id: ctx.chat.id };
@@ -57,6 +73,8 @@ async function handlePhoto(ctx) {
             await receipt.deleteOne();
             throw error;
         }
+
+        await track({ status: 'saved', receiptId: receipt.id, merchant: String(data.store?.name || '') });
 
         const detail = String(raw.data_in_text || '').slice(0, 3000);
         if (!transaction) {

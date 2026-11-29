@@ -1,5 +1,6 @@
 const OpenAI = require('openai');
 const { config } = require('../config');
+const { parseUsage } = require('../domain/usage');
 
 let client;
 
@@ -39,7 +40,8 @@ Reglas:
 - Si no puedes leer al menos el monto total, responde {"success": false, "message": "Por favor, indícame ..."}.`;
 }
 
-async function readReceipt(image, caption, categories) {
+// `onUsage` se llama antes de interpretar la respuesta: los tokens se consumen aunque esta falle.
+async function readReceipt(image, caption, categories, onUsage) {
     client ||= new OpenAI({ apiKey: config.openAi.apiKey });
     const response = await client.chat.completions.create({
         model: config.openAi.model,
@@ -53,6 +55,7 @@ async function readReceipt(image, caption, categories) {
         response_format: { type: 'json_object' },
         max_completion_tokens: config.openAi.maxTokens,
     });
+    await onUsage?.({ model: response.model || config.openAi.model, ...parseUsage(response.usage) });
     const [{ finish_reason: reason, message }] = response.choices;
     if (reason === 'length') throw new Error('Respuesta de OpenAI incompleta: aumenta OPENAI_MAX_TOKENS');
     return JSON.parse(message.content);
