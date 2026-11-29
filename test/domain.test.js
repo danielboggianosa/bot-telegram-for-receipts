@@ -154,6 +154,26 @@ test('recurrentes: estado mes a mes y vínculo de recibos', () => {
     assert.equal(matchRecurring([plan(), plan({ _id: 'otro' })], [], receipt), null, 'ambiguo');
 });
 
+test('los recurrentes se suman a lo proyectado', () => {
+    const plan = (over) => ({ _id: 'p1', name: 'Luz', categoryId: 'food', currency: 'PEN', amount: 300, startMonth: '2026-01', endMonth: null, ...over });
+    const progress = budgetProgress(
+        [{ _id: 'b', categoryId: 'food', currency: 'PEN', amount: 1000 }],
+        [tx({ amount: 900 }), tx({ amount: 50, categoryId: 'fun', recurringId: 'p2' }),
+            tx({ amount: 70, categoryId: null, recurringId: 'p3' }), tx({ amount: 999, categoryId: null })],
+        '2026-11',
+        [plan(), plan({ _id: 'p2', categoryId: 'fun', amount: 50 }), plan({ _id: 'p3', categoryId: null, amount: 70 }),
+            plan({ _id: 'p4', endMonth: '2026-10', amount: 5000 }), plan({ _id: 'p5', startMonth: '2026-12', amount: 5000 }),
+            plan({ _id: 'p6', currency: 'USD', amount: 20 })],
+    );
+    const find = (categoryId, currency = 'PEN') => progress.find((p) => p.categoryId === categoryId && p.currency === currency);
+    assert.deepEqual([find('food').base, find('food').recurring, find('food').limit, find('food').spent, find('food').level],
+        [1000, 300, 1300, 900, 'ok']);
+    assert.deepEqual([find('fun').id, find('fun').limit, find('fun').spent, find('fun').level], [null, 50, 50, 'ok']);
+    assert.deepEqual([find(null).limit, find(null).spent], [70, 70]);
+    assert.deepEqual([find('food', 'USD').limit, find('food', 'USD').spent], [20, 0]);
+    assert.equal(progress.length, 4);
+});
+
 test('presupuestos separan moneda, mes y estado', () => {
     const [progress] = budgetProgress(
         [{ _id: '1', categoryId: 'food', currency: 'PEN', amount: 1000 }],

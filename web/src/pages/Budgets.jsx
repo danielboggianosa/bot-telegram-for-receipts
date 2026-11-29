@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api, byId, money, toCents, useData } from '../lib';
-import { Bar, Field, Modal, NewButton, RowAction, Stat, Status, formValues, useAction } from '../ui';
+import { Bar, Field, Icon, Modal, NewButton, RowAction, Stat, Status, formValues, useAction } from '../ui';
 
 const CURRENCIES = ['PEN', 'USD'];
 
@@ -20,7 +20,7 @@ function Totals({ currency, budgets, expense, month }) {
     <section aria-label={`Totales de ${month} en ${currency}`}>
       <div className="tiles">
         <Stat tone="primary" icon="bullseye" label={`Total proyectado · ${currency}`} value={show(limit)}>
-          <small>{budgets.length} {budgets.length === 1 ? 'categoría' : 'categorías'} con presupuesto</small>
+          <small>Presupuestos {show(sum('base'))} + recurrentes {show(sum('recurring'))}</small>
         </Stat>
         <Stat tone={level === 'ok' ? 'info' : 'warning'} icon="receipt" label={`Total gastado · ${currency}`} value={show(spent)}>
           <small>{percent}% de lo proyectado</small>
@@ -36,14 +36,14 @@ function Totals({ currency, budgets, expense, month }) {
           <Bar value={spent} max={limit} level={level} />
         </div>
         {outside > 0 && (
-          <p className="muted outside">Además gastaste <b>{show(outside)}</b> en categorías sin presupuesto. Gasto total del mes: <b>{show(expense)}</b>.</p>
+          <p className="muted outside">Además gastaste <b>{show(outside)}</b> fuera de lo proyectado. Gasto total del mes: <b>{show(expense)}</b>.</p>
         )}
       </div>
     </section>
   );
 }
 
-export default function Budgets({ month }) {
+export default function Budgets({ month, goTo }) {
   const { data, error, reload } = useData([`/budgets?month=${month}`, '/categories',
     ...CURRENCIES.map((c) => `/analytics?month=${month}&currency=${c}`)]);
   const [run, actionError] = useAction();
@@ -65,7 +65,7 @@ export default function Budgets({ month }) {
       reload();
     });
   };
-  const remove = (id) => window.confirm('¿Eliminar este presupuesto?') && run(async () => {
+  const remove = (id) => window.confirm('¿Eliminar este presupuesto? Los recurrentes de la categoría seguirán contando.') && run(async () => {
     await api(`/budgets/${id}`, { method: 'DELETE' });
     reload();
   });
@@ -80,35 +80,47 @@ export default function Budgets({ month }) {
       })}
       <section className="card">
         <h2>Avance de {month}</h2>
-        {!budgets.length && <p className="muted">Aún no hay presupuestos.</p>}
-        {budgets.map((b) => (
-          <div className="row" key={b.id}>
-            <div>
-              <b>{names.get(b.categoryId)?.name} ({b.currency})</b>
-              <span>{money(b.spent, b.currency)} de {money(b.limit, b.currency)} · {b.remaining >= 0
-                ? `quedan ${money(b.remaining, b.currency)}` : `excedido en ${money(-b.remaining, b.currency)}`}
-</span>
-              <span className="row-actions">
-                <RowAction icon="pen" label={`Editar presupuesto de ${names.get(b.categoryId)?.name} (${b.currency})`} onClick={() => open(b)} />
-                <RowAction icon="trash" tone="danger" label={`Eliminar presupuesto de ${names.get(b.categoryId)?.name} (${b.currency})`} onClick={() => remove(b.id)} />
-              </span>
+        {!budgets.length && <p className="muted">Aún no hay presupuestos ni recurrentes en este mes.</p>}
+        {budgets.map((b) => {
+          const name = b.categoryId ? names.get(b.categoryId)?.name : 'Recurrentes sin categoría';
+          return (
+            <div className="row" key={`${b.categoryId}-${b.currency}`}>
+              <div>
+                <b>{name} ({b.currency})</b>
+                <span>{money(b.spent, b.currency)} de {money(b.limit, b.currency)} · {b.remaining >= 0
+                  ? `quedan ${money(b.remaining, b.currency)}` : `excedido en ${money(-b.remaining, b.currency)}`}</span>
+                <span className="row-actions">
+                  {b.id ? (
+                    <>
+                      <RowAction icon="pen" label={`Editar presupuesto de ${name} (${b.currency})`} onClick={() => open(b)} />
+                      <RowAction icon="trash" tone="danger" label={`Eliminar presupuesto de ${name} (${b.currency})`} onClick={() => remove(b.id)} />
+                    </>
+                  ) : <RowAction icon="rotate" label={`Ver recurrentes de ${name} (${b.currency})`} onClick={() => goTo('Recurrentes')} />}
+                </span>
+              </div>
+              <Bar value={b.spent} max={b.limit} level={b.level} />
+              {b.recurring > 0 && (
+                <small className="muted breakdown">
+                  <Icon name="rotate" /> {b.id ? `Presupuesto ${money(b.base, b.currency)} + recurrentes ${money(b.recurring, b.currency)}` : `Solo recurrentes ${money(b.recurring, b.currency)}`}: {b.recurringNames.join(', ')}
+                </small>
+              )}
             </div>
-            <Bar value={b.spent} max={b.limit} level={b.level} />
-          </div>
-        ))}
+          );
+        })}
       </section>
       {form && (
         <Modal title={form.id ? 'Editar presupuesto' : 'Nuevo presupuesto'} onClose={close}>
           {formError}
           <p className="muted">{form.id
             ? 'El cambio se aplica a todos los meses, incluidos los anteriores.'
-            : 'Si la categoría ya tiene presupuesto en esa moneda, se reemplaza el monto.'}</p>
+            : 'Si la categoría ya tiene presupuesto en esa moneda, se reemplaza el monto.'}{' '}
+            <b>Los recurrentes se suman aparte: no los incluyas en este monto.</b></p>
           <form className="grid" onSubmit={save}>
         <Field label="Categoría"><select name="categoryId" required defaultValue={form.categoryId}>
           {categories.filter((c) => c.kind === 'expense').map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
         </select></Field>
         <Field label="Moneda"><select name="currency" defaultValue={form.currency}><option>PEN</option><option>USD</option></select></Field>
-        <Field label="Monto mensual"><input name="amount" type="number" inputMode="decimal" step="0.01" min="0.01" required defaultValue={form.limit ? form.limit / 100 : ''} /></Field>
+        <Field label="Monto mensual"><input name="amount" type="number" inputMode="decimal" step="0.01" min="0.01" required defaultValue={form.base ? form.base / 100 : ''} /></Field>
         <div className="actions"><button>Guardar</button><button type="button" className="link" onClick={close}>Cancelar</button></div>
           </form>
         </Modal>

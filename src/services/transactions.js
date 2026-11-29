@@ -86,12 +86,15 @@ async function budgetStatusesFor(transaction) {
     if (!budgets.length) return [];
 
     const month = transaction.date.slice(0, 7);
-    const [expenses, categories] = await Promise.all([
+    const [expenses, categories, plans] = await Promise.all([
         Transaction.find({ type: 'expense', date: { $regex: `^${month}` } }).lean(),
         Category.find({ _id: { $in: ids } }).lean(),
+        Recurring.find({ categoryId: { $in: ids }, currency: transaction.currency }).lean(),
     ]);
     const names = new Map(categories.map((c) => [String(c._id), c.name]));
-    return budgetProgress(budgets, expenses, month)
+    // El aviso es solo para categorías con presupuesto propio; su límite incluye los recurrentes.
+    return budgetProgress(budgets, expenses, month, plans)
+        .filter((status) => status.id)
         .map((status) => ({ ...status, month, category: names.get(status.categoryId) }));
 }
 

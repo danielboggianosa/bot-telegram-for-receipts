@@ -295,3 +295,5 @@ button.destructive { background: var(--danger-text); border-color: var(--danger-
 .recurrence .check { align-items: center; cursor: pointer; min-height: 2.5rem; }
 .recurrence .check input { width: 1.2rem; height: 1.2rem; margin: 0; flex: none; accent-color: var(--primary); }
 .recurrence .check span { color: var(--gray-800); }
+.row > div.bar:nth-child(2) { margin-top: 0.35rem; }
+.breakdown { display: block; margin-top: 0.3rem; overflow-wrap: anywhere; }

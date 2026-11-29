@@ -26,15 +26,18 @@ async function transactionFromReceipt(receipt, { fallbackDate, createdBy = null,
         Recurring.find().lean(), Transaction.find({ date: { $regex: `^${date.slice(0, 7)}` } }).lean(),
     ]);
 
+    const plan = matchRecurring(plans, monthExpenses, { merchant, currency, date });
+
     return createTransaction({
-        recurringId: matchRecurring(plans, monthExpenses, { merchant, currency, date })?._id || null,
+        recurringId: plan?._id || null,
         type: 'expense',
         status: forcePending || isAmbiguousPayment(receipt) ? 'pending' : 'confirmed',
         date,
         amount,
         currency,
         accountId: matchAccount(accounts, receipt.payment, currency)?._id || null,
-        categoryId: category?._id || null,
+        // Un pago recurrente usa la categoría del recurrente, donde está proyectado.
+        categoryId: plan?.categoryId || category?._id || null,
         merchant,
         receiptId: receipt.id,
         createdBy,

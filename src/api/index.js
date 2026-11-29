@@ -166,10 +166,10 @@ function createApp({ panelToken, timezone, backupDir = 'backups' }) {
     // Presupuestos
     api.get('/budgets', async (req, res) => {
         const month = monthOf(req);
-        const [budgets, transactions] = await Promise.all([
-            Budget.find().lean(), Transaction.find({ date: { $regex: `^${month}` } }).lean(),
+        const [budgets, transactions, plans] = await Promise.all([
+            Budget.find().lean(), Transaction.find({ date: { $regex: `^${month}` } }).lean(), Recurring.find().lean(),
         ]);
-        res.json(budgetProgress(budgets, transactions, month));
+        res.json(budgetProgress(budgets, transactions, month, plans));
     });
     const checkBudget = async (body) => {
         const { categoryId, currency, amount } = body || {};

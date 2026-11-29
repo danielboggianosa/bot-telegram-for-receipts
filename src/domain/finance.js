@@ -1,4 +1,5 @@
 const { lastMonths, addMonths } = require('./dates');
+const { isActiveIn } = require('./recurring');
 
 // Solo los movimientos confirmados afectan saldos, presupuestos y análisis.
 const confirmed = (list) => list.filter((t) => t.status === 'confirmed');
@@ -67,23 +68,42 @@ function budgetLevel(spent, limit) {
     return spent >= limit * 0.8 ? 'warning' : 'ok';
 }
 
-function budgetProgress(budgets, transactions, month) {
-    const expenses = byCategoryParts(
-        confirmed(transactions).filter((t) => t.type === 'expense' && t.date.startsWith(month)),
-    );
-    return budgets.map((budget) => {
-        const spent = sum(expenses.filter(
-            (t) => t.currency === budget.currency && key(t.categoryId) === key(budget.categoryId),
-        ));
-        return {
-            id: String(budget._id),
-            categoryId: key(budget.categoryId),
-            currency: budget.currency,
-            limit: budget.amount,
-            spent,
-            remaining: budget.amount - spent,
-            level: budgetLevel(spent, budget.amount),
-        };
+// Lo proyectado de cada categoría y moneda es su presupuesto más los recurrentes activos en el mes.
+// Las categorías que solo tienen recurrentes también aparecen (sin `id` de presupuesto).
+function budgetProgress(budgets, transactions, month, plans = []) {
+    const expenses = confirmed(transactions).filter((t) => t.type === 'expense' && t.date.startsWith(month));
+    const parts = byCategoryParts(expenses);
+    const lines = new Map();
+    const line = (categoryId, currency) => {
+        const lineKey = `${key(categoryId)}|${currency}`;
+        if (!lines.has(lineKey)) {
+            lines.set(lineKey, { id: null, categoryId: key(categoryId), currency, base: 0, recurring: 0, recurringNames: [], planIds: [] });
+        }
+        return lines.get(lineKey);
+    };
+
+    for (const budget of budgets) {
+        const entry = line(budget.categoryId, budget.currency);
+        entry.id = String(budget._id);
+        entry.base = budget.amount;
+    }
+    for (const plan of plans.filter((p) => isActiveIn(p, month))) {
+        const entry = line(plan.categoryId, plan.currency);
+        entry.recurring += plan.amount;
+        entry.recurringNames.push(plan.name);
+        entry.planIds.push(String(plan._id));
+    }
+
+    return [...lines.values()].map(({ planIds, ...entry }) => {
+        // Sin categoría solo cuentan los pagos de sus recurrentes, no cualquier gasto sin clasificar.
+        const spent = sum(entry.categoryId
+            ? parts.filter((t) => t.currency === entry.currency && key(t.categoryId) === entry.categoryId)
+            : expenses.filter((t) => !t.categoryId && !t.splits?.length && planIds.includes(key(t.recurringId))));
+        const limit = entry.base + entry.recurring;
+        let level = budgetLevel(spent, limit);
+        // Pagar exactamente un recurrente es lo esperado: sin presupuesto propio no se advierte.
+        if (!entry.id && level === 'warning') level = 'ok';
+        return { ...entry, limit, spent, remaining: limit - spent, level };
     });
 }
 
