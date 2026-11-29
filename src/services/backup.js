@@ -65,8 +65,11 @@ function csvFiles({ accounts, categories, transactions, budgets, receipts, aiusa
             }))),
         'categorias.csv': table('id,nombre,tipo',
             categories.map((c) => ({ id: String(c._id), nombre: c.name, tipo: c.kind }))),
-        'presupuestos.csv': table('categoria,moneda,monto_mensual',
-            budgets.map((b) => ({ categoria: name(categoryName, b.categoryId), moneda: b.currency, monto_mensual: money(b.amount) }))),
+        'presupuestos.csv': table('categoria,moneda,monto_mensual,mes_inicio,mes_fin',
+            budgets.map((b) => ({
+                categoria: name(categoryName, b.categoryId), moneda: b.currency, monto_mensual: money(b.amount),
+                mes_inicio: b.startMonth, mes_fin: b.endMonth,
+            }))),
         'recibos.csv': table('recibo_id,comercio,numero,fecha_emision,total,moneda,medio_pago,categoria_sugerida,imagen,texto',
             receipts.map((r) => ({
                 recibo_id: r.id, comercio: r.store?.name, numero: r.invoice?.number, fecha_emision: r.invoice?.issue_date,

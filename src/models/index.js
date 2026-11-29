@@ -55,13 +55,16 @@ const Recurring = mongoose.model('Recurring', new Schema({
     endMonth: { type: String, default: null },
 }, { timestamps: true }));
 
-// Presupuesto mensual: se aplica a todos los meses.
+// Presupuesto mensual vigente entre dos meses incluidos; vacío significa sin límite por ese lado.
 const budgetSchema = new Schema({
     categoryId: { ...ref('Category'), required: true },
     currency,
     amount: { type: Number, required: true, min: 1 },
+    startMonth: { type: String, default: null },
+    endMonth: { type: String, default: null },
 });
-budgetSchema.index({ categoryId: 1, currency: 1 }, { unique: true });
+// Los cruces de periodos se validan al guardar; el índice frena además un doble envío.
+budgetSchema.index({ categoryId: 1, currency: 1, startMonth: 1 }, { unique: true });
 const Budget = mongoose.model('Budget', budgetSchema);
 
 const text = (...names) => Object.fromEntries(names.map((n) => [n, String]));
@@ -115,10 +118,13 @@ const DEFAULT_CATEGORIES = {
     income: ['Sueldo', 'Otros ingresos'],
 };
 
+// Quita el índice antiguo, que solo permitía un presupuesto por categoría y moneda.
+const migrate = () => Budget.syncIndexes();
+
 async function seedCategories() {
     if (await Category.exists({})) return;
     await Category.insertMany(Object.entries(DEFAULT_CATEGORIES)
         .flatMap(([kind, names]) => names.map((name) => ({ name, kind }))));
 }
 
-module.exports = { Recurring, DEFAULT_CATEGORIES, Account, Category, Transaction, Budget, Receipt, AiUsage, seedCategories };
+module.exports = { migrate, Recurring, DEFAULT_CATEGORIES, Account, Category, Transaction, Budget, Receipt, AiUsage, seedCategories };

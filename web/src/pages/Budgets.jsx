@@ -43,15 +43,24 @@ function Totals({ currency, budgets, expense, month }) {
   );
 }
 
+const shortMonth = (month) => new Intl.DateTimeFormat('es-PE', { month: 'short', year: 'numeric', timeZone: 'UTC' })
+  .format(new Date(`${month}-01T00:00:00Z`));
+const period = ({ startMonth, endMonth }) => {
+  if (startMonth && endMonth) return startMonth === endMonth ? `Solo ${shortMonth(startMonth)}` : `${shortMonth(startMonth)} a ${shortMonth(endMonth)}`;
+  if (startMonth) return `Desde ${shortMonth(startMonth)}, sin fin`;
+  return endMonth ? `Hasta ${shortMonth(endMonth)}` : 'Sin fechas: todos los meses';
+};
+
 export default function Budgets({ month, goTo }) {
-  const { data, error, reload } = useData([`/budgets?month=${month}`, '/categories',
+  const { data, error, reload } = useData([`/budgets?month=${month}`, '/categories', '/budgets/all',
     ...CURRENCIES.map((c) => `/analytics?month=${month}&currency=${c}`)]);
   const [run, actionError] = useAction();
   const [runForm, formError] = useAction();
   // null: cerrado; {}: nuevo; un presupuesto: edición.
   const [form, setForm] = useState(null);
   if (!data) return <Status error={error} />;
-  const [budgets, categories, ...reports] = data;
+  const [budgets, categories, all, ...reports] = data;
+  const outside = all.filter((b) => !budgets.some((line) => line.id === b._id));
   const names = byId(categories);
 
   const open = (budget) => runForm(async () => setForm(budget));
@@ -60,7 +69,7 @@ export default function Budgets({ month, goTo }) {
     const values = formValues(event);
     const body = { ...values, amount: toCents(values.amount) };
     runForm(async () => {
-      await api(form.id ? `/budgets/${form.id}` : '/budgets', { method: form.id ? 'PATCH' : 'PUT', body });
+      await api(form.id ? `/budgets/${form.id}` : '/budgets', { method: form.id ? 'PATCH' : 'POST', body });
       close();
       reload();
     });
@@ -99,6 +108,7 @@ export default function Budgets({ month, goTo }) {
                 </span>
               </div>
               <Bar value={b.spent} max={b.limit} level={b.level} />
+              {b.id && <small className="muted breakdown"><Icon name="calendar" /> {period(b)}</small>}
               {b.recurring > 0 && (
                 <small className="muted breakdown">
                   <Icon name="rotate" /> {b.id ? `Presupuesto ${money(b.base, b.currency)} + recurrentes ${money(b.recurring, b.currency)}` : `Solo recurrentes ${money(b.recurring, b.currency)}`}: {b.recurringNames.join(', ')}
@@ -108,19 +118,40 @@ export default function Budgets({ month, goTo }) {
           );
         })}
       </section>
+      {outside.length > 0 && (
+        <section className="card">
+          <h2>Presupuestos fuera de {month}</h2>
+          <ul>{outside.map((b) => {
+            const name = names.get(b.categoryId)?.name;
+            // Al editar se usan los mismos campos que en las líneas del mes.
+            const editable = { ...b, id: b._id, base: b.amount };
+            return (
+              <li key={b._id}>
+                <span>{name} · {money(b.amount, b.currency)} <small className="muted">{period(b)}</small></span>
+                <span className="row-actions">
+                  <RowAction icon="pen" label={`Editar presupuesto de ${name} (${b.currency})`} onClick={() => open(editable)} />
+                  <RowAction icon="trash" tone="danger" label={`Eliminar presupuesto de ${name} (${b.currency})`} onClick={() => remove(b._id)} />
+                </span>
+              </li>
+            );
+          })}</ul>
+        </section>
+      )}
       {form && (
         <Modal title={form.id ? 'Editar presupuesto' : 'Nuevo presupuesto'} onClose={close}>
           {formError}
-          <p className="muted">{form.id
-            ? 'El cambio se aplica a todos los meses, incluidos los anteriores.'
-            : 'Si la categoría ya tiene presupuesto en esa moneda, se reemplaza el monto.'}{' '}
-            <b>Los recurrentes se suman aparte: no los incluyas en este monto.</b></p>
+          <p className="muted">
+            {form.id && 'El cambio se aplica a todos los meses del periodo. Para conservar los anteriores, pon fin a este y crea otro. '}
+            <b>Los recurrentes se suman aparte: no los incluyas en este monto.</b>
+          </p>
           <form className="grid" onSubmit={save}>
         <Field label="Categoría"><select name="categoryId" required defaultValue={form.categoryId}>
           {categories.filter((c) => c.kind === 'expense').map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
         </select></Field>
         <Field label="Moneda"><select name="currency" defaultValue={form.currency}><option>PEN</option><option>USD</option></select></Field>
         <Field label="Monto mensual"><input name="amount" type="number" inputMode="decimal" step="0.01" min="0.01" required defaultValue={form.base ? form.base / 100 : ''} /></Field>
+        <Field label="Desde (opcional)"><input name="startMonth" type="month" defaultValue={form.id ? form.startMonth || '' : month} /></Field>
+        <Field label="Hasta (opcional, incluido)"><input name="endMonth" type="month" defaultValue={form.endMonth || ''} /></Field>
         <div className="actions"><button>Guardar</button><button type="button" className="link" onClick={close}>Cancelar</button></div>
           </form>
         </Modal>

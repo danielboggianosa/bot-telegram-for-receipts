@@ -2,7 +2,7 @@ const net = require('net');
 const { setTimeout: sleep } = require('timers/promises');
 const mongoose = require('mongoose');
 const { config } = require('./config');
-const { seedCategories } = require('./models');
+const { seedCategories, migrate } = require('./models');
 const { createApp } = require('./api');
 const { createBot } = require('./bot');
 
@@ -39,6 +39,7 @@ async function runBot() {
 
 async function main() {
     await mongoose.connect(config.mongoUri);
+    await migrate();
     await seedCategories();
     console.log('Connected to MongoDB');
 

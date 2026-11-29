@@ -5,7 +5,7 @@ const { validateTransaction } = require('../src/domain/validation');
 const { parseUsage, usageReport } = require('../src/domain/usage');
 const { toCsv } = require('../src/domain/csv');
 const { recurringReport, matchRecurring } = require('../src/domain/recurring');
-const { isDate, addMonths } = require('../src/domain/dates');
+const { isDate, addMonths, periodsOverlap } = require('../src/domain/dates');
 const { normalizeReceipt, receiptTotalCents, isAmbiguousPayment, matchAccount } = require('../src/domain/receipt');
 const { accountBalances, accountStatement, creditStatus, budgetProgress, analyze } = require('../src/domain/finance');
 
@@ -172,6 +172,20 @@ test('los recurrentes se suman a lo proyectado', () => {
     assert.deepEqual([find(null).limit, find(null).spent], [70, 70]);
     assert.deepEqual([find('food', 'USD').limit, find('food', 'USD').spent], [20, 0]);
     assert.equal(progress.length, 4);
+});
+
+test('presupuestos con periodo: vigencia por mes y cruces', () => {
+    const budget = (over) => ({ _id: 'x', categoryId: 'food', currency: 'PEN', amount: 1000, startMonth: null, endMonth: null, ...over });
+    const list = [budget({ _id: 'viejo', endMonth: '2026-10' }), budget({ _id: 'nuevo', amount: 1500, startMonth: '2026-11', endMonth: '2026-12' })];
+    const limit = (month) => budgetProgress(list, [], month).map((p) => [p.id, p.limit]);
+    assert.deepEqual(limit('2026-10'), [['viejo', 1000]]);
+    assert.deepEqual(limit('2026-11'), [['nuevo', 1500]]);
+    assert.deepEqual(limit('2026-12'), [['nuevo', 1500]]);
+    assert.deepEqual(limit('2027-01'), []);
+    assert.equal(periodsOverlap(list[0], list[1]), false);
+    assert.equal(periodsOverlap(budget(), list[1]), true);
+    assert.equal(periodsOverlap(budget({ startMonth: '2026-12' }), list[1]), true, 'comparten un mes');
+    assert.equal(periodsOverlap(budget({ startMonth: '2027-01' }), list[1]), false);
 });
 
 test('presupuestos separan moneda, mes y estado', () => {

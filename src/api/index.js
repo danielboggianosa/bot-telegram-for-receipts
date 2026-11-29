@@ -14,7 +14,7 @@ const { restoreBackup, previewBackup, BackupError } = require('../services/resto
 const { uploadImage } = require('../services/storage');
 const { accountBalances, accountStatement, creditStatus, budgetProgress, analyze } = require('../domain/finance');
 const { CURRENCIES } = require('../domain/money');
-const { isMonth, isDate, today } = require('../domain/dates');
+const { isMonth, isDate, today, periodsOverlap } = require('../domain/dates');
 const { ValidationError, check } = require('../domain/validation');
 const { createTransaction, updateTransaction, FIELDS } = require('../services/transactions');
 const { importExistingReceipts } = require('../services/receipts');
@@ -173,23 +173,44 @@ function createApp({ panelToken, timezone, backupDir = 'backups' }) {
     });
     const checkBudget = async (body) => {
         const { categoryId, currency, amount } = body || {};
+        const startMonth = body?.startMonth || null;
+        const endMonth = body?.endMonth || null;
         check(CURRENCIES.includes(currency), 'Moneda no válida');
         check(Number.isSafeInteger(amount) && amount > 0, 'El monto debe ser mayor que cero');
+        check(!startMonth || isMonth(startMonth), 'Mes de inicio no válido');
+        check(!endMonth || isMonth(endMonth), 'Mes de fin no válido');
+        check(!startMonth || !endMonth || startMonth <= endMonth, 'El mes de fin no puede ser anterior al de inicio');
         check(await Category.exists({ _id: String(categoryId), kind: 'expense' }), 'Elige una categoría de gasto');
-        return { categoryId: String(categoryId), currency, amount };
+        return { categoryId: String(categoryId), currency, amount, startMonth, endMonth };
     };
-    api.patch('/budgets/:id', async (req, res) => {
+    // Una categoría y moneda no pueden tener dos presupuestos vigentes en el mismo mes.
+    const findOverlap = async (data, exceptId) => {
+        const others = await Budget.find({ categoryId: data.categoryId, currency: data.currency }).lean();
+        return others.find((b) => String(b._id) !== exceptId && periodsOverlap(b, data));
+    };
+    const overlapMessage = (b) => `Ya hay un presupuesto para esa categoría y moneda en esas fechas (${
+        b.startMonth || 'sin inicio'} a ${b.endMonth || 'sin fin'}). Ajusta sus fechas primero.`;
+    // Las escrituras van en fila para que dos peticiones no creen periodos cruzados.
+    let budgetQueue = Promise.resolve();
+    const inTurn = (task) => {
+        const result = budgetQueue.then(task);
+        budgetQueue = result.catch(() => {});
+        return result;
+    };
+
+    api.get('/budgets/all', async (req, res) => res.json(await Budget.find().sort({ startMonth: 1 }).lean()));
+    api.post('/budgets', async (req, res) => inTurn(async () => {
         const data = await checkBudget(req.body);
-        // Editar nunca pisa otro presupuesto de la misma categoría y moneda.
-        const duplicate = await Budget.exists({ _id: { $ne: req.params.id }, categoryId: data.categoryId, currency: data.currency });
-        if (duplicate) return res.status(409).json({ error: 'Ya hay un presupuesto para esa categoría en esa moneda' });
-        found(res, await Budget.findByIdAndUpdate(req.params.id, data, { returnDocument: 'after', runValidators: true }));
-    });
-    api.put('/budgets', async (req, res) => {
-        const { categoryId, currency, amount } = await checkBudget(req.body);
-        res.json(await Budget.findOneAndUpdate(
-            { categoryId, currency }, { amount }, { upsert: true, returnDocument: 'after' }));
-    });
+        const overlap = await findOverlap(data);
+        if (overlap) return res.status(409).json({ error: overlapMessage(overlap) });
+        return res.status(201).json(await Budget.create(data));
+    }));
+    api.patch('/budgets/:id', async (req, res) => inTurn(async () => {
+        const data = await checkBudget(req.body);
+        const overlap = await findOverlap(data, req.params.id);
+        if (overlap) return res.status(409).json({ error: overlapMessage(overlap) });
+        return found(res, await Budget.findByIdAndUpdate(req.params.id, data, { returnDocument: 'after', runValidators: true }));
+    }));
     api.delete('/budgets/:id', async (req, res) => found(res, await Budget.findByIdAndDelete(req.params.id)));
 
     // Análisis

@@ -1,4 +1,4 @@
-const { lastMonths, addMonths } = require('./dates');
+const { lastMonths, addMonths, inPeriod } = require('./dates');
 const { isActiveIn } = require('./recurring');
 
 // Solo los movimientos confirmados afectan saldos, presupuestos y análisis.
@@ -68,7 +68,7 @@ function budgetLevel(spent, limit) {
     return spent >= limit * 0.8 ? 'warning' : 'ok';
 }
 
-// Lo proyectado de cada categoría y moneda es su presupuesto más los recurrentes activos en el mes.
+// Lo proyectado de cada categoría y moneda es su presupuesto vigente más los recurrentes activos en el mes.
 // Las categorías que solo tienen recurrentes también aparecen (sin `id` de presupuesto).
 function budgetProgress(budgets, transactions, month, plans = []) {
     const expenses = confirmed(transactions).filter((t) => t.type === 'expense' && t.date.startsWith(month));
@@ -82,10 +82,12 @@ function budgetProgress(budgets, transactions, month, plans = []) {
         return lines.get(lineKey);
     };
 
-    for (const budget of budgets) {
+    for (const budget of budgets.filter((b) => inPeriod(b, month))) {
         const entry = line(budget.categoryId, budget.currency);
         entry.id = String(budget._id);
         entry.base = budget.amount;
+        entry.startMonth = budget.startMonth || null;
+        entry.endMonth = budget.endMonth || null;
     }
     for (const plan of plans.filter((p) => isActiveIn(p, month))) {
         const entry = line(plan.categoryId, plan.currency);

@@ -31,6 +31,7 @@ Bot de Telegram que lee fotos de comprobantes y panel web para cuentas, movimien
 - Los campos de monto de un movimiento aceptan operaciones: `3+4+5` queda en 12.00 (también `-`, `*` y `/`). En celular hay un botón **+**. Los decimales van con punto.
 - **Recurrentes:** al guardar un gasto se marca la casilla «Gasto recurrente». Si el comercio coincide con un recurrente activo se vincula a él; si no, crea uno. Con «Cambiar» se elige otro. La sección muestra lo pagado y pendiente de cada mes y los últimos 6 meses. No genera gastos automáticamente. Un recibo del bot se vincula solo si el comercio coincide exactamente con el nombre de un único recurrente aún sin pago ese mes.
 - En **Presupuestos**, lo proyectado de cada categoría es su presupuesto **más** los recurrentes activos ese mes (con su monto habitual); no incluyas los recurrentes en el monto del presupuesto. Las categorías que solo tienen recurrentes también suman. Los avisos del bot usan ese total y solo se envían en categorías con presupuesto propio.
+- Cada presupuesto tiene mes de inicio y de fin opcionales, ambos incluidos. Puede haber varios para la misma categoría y moneda si no se cruzan: para cambiar un monto sin alterar meses anteriores, pon fin al actual y crea otro desde el mes siguiente.
 - El bot avisa al llegar al 80 % de un presupuesto y al superarlo.
 - Los recibos de la versión anterior se importan desde **Movimientos** como pendientes. Haz antes una copia de la base de datos.
 
