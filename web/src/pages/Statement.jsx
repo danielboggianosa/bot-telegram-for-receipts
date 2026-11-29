@@ -10,6 +10,7 @@ export default function Statement({ account, accounts, month }) {
   const show = (cents) => money(cents, account.currency);
 
   const describe = (t) => {
+    if (t.type === 'adjustment') return 'Ajuste de saldo';
     if (t.type !== 'transfer') return t.merchant || t.note || (t.type === 'income' ? 'Ingreso' : 'Gasto');
     return t.toAccountId === account._id
       ? `Transferencia desde ${names.get(t.accountId)?.name || 'otra cuenta'}`

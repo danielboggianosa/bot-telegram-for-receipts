@@ -10,6 +10,8 @@ const Account = mongoose.model('Account', new Schema({
     kind: { type: String, enum: ['cash', 'bank', 'card', 'wallet'], required: true },
     currency,
     initialBalance: { type: Number, default: 0 },
+    // Solo para tarjetas de crédito.
+    creditLimit: { type: Number, default: null },
     last4: { type: String, default: '', match: /^(\d{4})?$/ },
     paymentMethods: [String],
     archived: { type: Boolean, default: false },

@@ -3,6 +3,8 @@ import { api, byId, money, toCents, todayDate, useData } from '../lib';
 import { Field, Status, formValues, useAction } from '../ui';
 
 const TYPES = { expense: 'Gasto', income: 'Ingreso', transfer: 'Transferencia' };
+// Los ajustes se crean desde Cuentas: aquí se pueden ver y eliminar, no editar.
+const LABELS = { ...TYPES, adjustment: 'Ajuste' };
 
 function Editor({ initial, accounts, categories, onSave, onCancel }) {
   const [type, setType] = useState(initial?.type || 'expense');
@@ -85,7 +87,7 @@ export default function Transactions({ month }) {
     setFormKey((k) => k + 1);
     reload();
   });
-  const remove = (t) => window.confirm(`¿Eliminar ${TYPES[t.type].toLowerCase()} de ${money(t.amount, t.currency)}?`)
+  const remove = (t) => window.confirm(`¿Eliminar ${LABELS[t.type].toLowerCase()} de ${money(t.amount, t.currency)}?`)
     && run(async () => {
       await api(`/transactions/${t._id}`, { method: 'DELETE' });
       if (editing?._id === t._id) setEditing(null);
@@ -102,13 +104,13 @@ export default function Transactions({ month }) {
       <thead><tr><th>Fecha</th><th>Tipo</th><th>Detalle</th><th>Categoría</th><th>Cuenta</th><th className="num">Monto</th><th><span className="sr">Acciones</span></th></tr></thead>
       <tbody>{rows.map((t) => (
         <tr key={t._id}>
-          <td>{t.date}</td><td>{TYPES[t.type]}</td>
+          <td>{t.date}</td><td>{LABELS[t.type]}</td>
           <td>{t.merchant || t.note || '—'}</td>
           <td>{categoryNames.get(t.categoryId)?.name || '—'}</td>
           <td>{accountNames.get(t.accountId)?.name || '—'}{t.toAccountId && ` → ${accountNames.get(t.toAccountId)?.name}`}</td>
           <td className="num">{money(t.amount, t.currency)}</td>
           <td className="actions">
-            <button className="link" onClick={() => { setEditing(t); window.scrollTo(0, 0); }}>{t.status === 'pending' ? 'Revisar' : 'Editar'}</button>
+            {t.type !== 'adjustment' && <button className="link" onClick={() => { setEditing(t); window.scrollTo(0, 0); }}>{t.status === 'pending' ? 'Revisar' : 'Editar'}</button>}
             <button className="link danger" onClick={() => remove(t)}>Eliminar</button>
           </td>
         </tr>

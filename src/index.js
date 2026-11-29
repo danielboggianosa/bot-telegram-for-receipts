@@ -1,8 +1,41 @@
+const net = require('net');
+const { setTimeout: sleep } = require('timers/promises');
 const mongoose = require('mongoose');
 const { config } = require('./config');
 const { seedCategories } = require('./models');
 const { createApp } = require('./api');
 const { createBot } = require('./bot');
+
+// Node da 500 ms a cada dirección; con redes lentas y sin IPv6 (Docker) Telegram falla con ETIMEDOUT.
+net.setDefaultAutoSelectFamilyAttemptTimeout(5000);
+
+// Si Telegram falla, el panel sigue disponible y el bot reintenta.
+async function runBot() {
+    let bot;
+    let stopping = false;
+    for (const signal of ['SIGINT', 'SIGTERM']) {
+        process.once(signal, () => {
+            stopping = true;
+            try {
+                bot.stop(signal);
+            } catch {
+                // El bot no estaba en marcha.
+            }
+            process.exit(0);
+        });
+    }
+    while (!stopping) {
+        try {
+            bot = createBot();
+            await bot.launch(() => console.log('Bot started'));
+        } catch (error) {
+            // Solo el mensaje: el objeto completo puede incluir datos de la petición.
+            const message = String(error.message).replace(/bot\d+:[\w-]+/g, 'bot[TOKEN]');
+            console.error(`El bot se detuvo (${error.code || 'error'}): ${message}. Reintento en 15 s.`);
+            await sleep(15_000);
+        }
+    }
+}
 
 async function main() {
     await mongoose.connect(config.mongoUri);
@@ -16,10 +49,7 @@ async function main() {
     if (!config.allowedTelegramIds.length) {
         console.warn('ALLOWED_TELEGRAM_IDS vacío: nadie puede usar el bot. Envía /start para ver tu ID.');
     }
-    const bot = createBot();
-    process.once('SIGINT', () => bot.stop('SIGINT'));
-    process.once('SIGTERM', () => bot.stop('SIGTERM'));
-    await bot.launch(() => console.log('Bot started'));
+    await runBot();
 }
 
 main().catch((error) => {

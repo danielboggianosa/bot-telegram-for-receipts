@@ -9,10 +9,15 @@ const check = (condition, message) => {
 
 // Reglas de un movimiento. `accounts` es un Map id -> cuenta.
 function validateTransaction(t, accounts) {
-    check(['expense', 'income', 'transfer'].includes(t.type), 'Tipo de movimiento no válido');
+    check(['expense', 'income', 'transfer', 'adjustment'].includes(t.type), 'Tipo de movimiento no válido');
     check(['confirmed', 'pending'].includes(t.status), 'Estado no válido');
     check(isDate(t.date), 'Fecha no válida');
-    check(Number.isSafeInteger(t.amount) && t.amount > 0, 'El monto debe ser mayor que cero');
+    if (t.type === 'adjustment') {
+        check(Number.isSafeInteger(t.amount) && t.amount !== 0, 'El ajuste no puede ser cero');
+        check(t.accountId, 'Un ajuste necesita una cuenta');
+    } else {
+        check(Number.isSafeInteger(t.amount) && t.amount > 0, 'El monto debe ser mayor que cero');
+    }
     check(CURRENCIES.includes(t.currency), 'Moneda no válida');
 
     const account = t.accountId ? accounts.get(String(t.accountId)) : null;

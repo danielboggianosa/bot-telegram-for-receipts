@@ -2,7 +2,7 @@ const path = require('path');
 const { timingSafeEqual, createHash } = require('crypto');
 const express = require('express');
 const { Account, Category, Transaction, Budget, Receipt } = require('../models');
-const { accountBalances, accountStatement, budgetProgress, analyze } = require('../domain/finance');
+const { accountBalances, accountStatement, creditStatus, budgetProgress, analyze } = require('../domain/finance');
 const { CURRENCIES } = require('../domain/money');
 const { isMonth, today } = require('../domain/dates');
 const { ValidationError, check } = require('../domain/validation');
@@ -31,27 +31,55 @@ function createApp({ panelToken, timezone }) {
     };
 
     // Cuentas
-    const accountFields = ['name', 'kind', 'currency', 'initialBalance', 'last4', 'paymentMethods', 'archived'];
-    const checkBalance = (data) => check(
-        data.initialBalance === undefined || Number.isSafeInteger(data.initialBalance), 'Saldo inicial no válido');
+    const accountFields = ['name', 'kind', 'currency', 'initialBalance', 'creditLimit', 'last4', 'paymentMethods', 'archived'];
+    const checkAmounts = (data, kind) => {
+        check(data.initialBalance === undefined || Number.isSafeInteger(data.initialBalance), 'Saldo inicial no válido');
+        if (data.creditLimit === undefined || data.creditLimit === null) return;
+        check(kind === 'card', 'Solo las tarjetas de crédito tienen línea de crédito');
+        check(Number.isSafeInteger(data.creditLimit) && data.creditLimit > 0, 'La línea de crédito debe ser mayor que cero');
+    };
 
     api.get('/accounts', async (req, res) => {
         const [accounts, transactions] = await Promise.all([
             Account.find().sort('name').lean(), Transaction.find({ status: 'confirmed' }).lean(),
         ]);
         const balances = accountBalances(accounts, transactions);
-        res.json(accounts.map((a) => ({ ...a, balance: balances.get(String(a._id)) })));
+        res.json(accounts.map((a) => {
+            const balance = balances.get(String(a._id));
+            return { ...a, balance, credit: creditStatus(a, balance) };
+        }));
     });
     api.post('/accounts', async (req, res) => {
         const data = pick(req.body, accountFields);
-        checkBalance(data);
+        checkAmounts(data, data.kind);
         res.status(201).json(await Account.create(data));
     });
     api.patch('/accounts/:id', async (req, res) => {
-        // La moneda es fija: cambiarla alteraría el historial.
-        const data = pick(req.body, accountFields.filter((f) => f !== 'currency'));
-        checkBalance(data);
+        // La moneda y el tipo son fijos: cambiarlos alteraría el significado del historial.
+        const data = pick(req.body, accountFields.filter((f) => !['currency', 'kind'].includes(f)));
+        const current = await Account.findById(req.params.id).lean();
+        if (!current) return found(res, null);
+        checkAmounts(data, current.kind);
         found(res, await Account.findByIdAndUpdate(req.params.id, data, { returnDocument: 'after', runValidators: true }));
+    });
+
+    // Registra la diferencia entre el saldo calculado y el saldo real.
+    api.post('/accounts/:id/adjust', async (req, res) => {
+        const target = req.body?.balance;
+        check(Number.isSafeInteger(target), 'Saldo no válido');
+        const account = await Account.findById(req.params.id).lean();
+        if (!account) return found(res, null);
+        const transactions = await Transaction.find({
+            status: 'confirmed', $or: [{ accountId: account._id }, { toAccountId: account._id }],
+        }).lean();
+        const difference = target - accountBalances([account], transactions).get(String(account._id));
+        if (difference !== 0) {
+            await createTransaction({
+                type: 'adjustment', date: today(timezone), amount: difference, currency: account.currency,
+                accountId: account._id, note: 'Ajuste de saldo',
+            });
+        }
+        res.json({ difference });
     });
 
     api.get('/accounts/:id/statement', async (req, res) => {

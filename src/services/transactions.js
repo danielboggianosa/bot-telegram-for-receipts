@@ -11,11 +11,11 @@ async function validate(data) {
     if (data.categoryId) check(await Category.exists({ _id: data.categoryId }), 'La categoría no existe');
 }
 
-// Las transferencias no llevan categoría; el resto no lleva destino.
+// Solo gastos e ingresos llevan categoría; solo las transferencias llevan destino.
 function clean(data) {
-    return data.type === 'transfer'
-        ? { ...data, categoryId: null }
-        : { ...data, toAccountId: null, toAmount: null };
+    if (data.type === 'transfer') return { ...data, categoryId: null };
+    const base = { ...data, toAccountId: null, toAmount: null };
+    return data.type === 'adjustment' ? { ...base, categoryId: null } : base;
 }
 
 async function createTransaction(input) {

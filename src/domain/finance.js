@@ -4,6 +4,8 @@ const { lastMonths, addMonths } = require('./dates');
 const confirmed = (list) => list.filter((t) => t.status === 'confirmed');
 const key = (value) => (value ? String(value) : null);
 const sum = (list) => list.reduce((total, t) => total + t.amount, 0);
+// Efecto en la cuenta de origen. El monto de un ajuste ya tiene signo.
+const sourceEffect = (t) => (t.type === 'income' || t.type === 'adjustment' ? t.amount : -t.amount);
 
 function accountBalances(accounts, transactions) {
     const balances = new Map(accounts.map((a) => [String(a._id), a.initialBalance]));
@@ -11,10 +13,22 @@ function accountBalances(accounts, transactions) {
         if (balances.has(id)) balances.set(id, balances.get(id) + delta);
     };
     for (const t of confirmed(transactions)) {
-        add(key(t.accountId), t.type === 'income' ? t.amount : -t.amount);
+        add(key(t.accountId), sourceEffect(t));
         if (t.type === 'transfer') add(key(t.toAccountId), t.toAmount ?? t.amount);
     }
     return balances;
+}
+
+// En una tarjeta de crédito el saldo negativo es deuda.
+function creditStatus(account, balance) {
+    if (account.kind !== 'card' || !account.creditLimit) return null;
+    const used = Math.max(0, -balance);
+    return {
+        limit: account.creditLimit,
+        used,
+        available: account.creditLimit + balance,
+        level: budgetLevel(used, account.creditLimit),
+    };
 }
 
 // Movimientos de una cuenta en un mes, con el saldo después de cada uno.
@@ -22,7 +36,7 @@ function accountStatement(account, transactions, month) {
     const id = String(account._id);
     const effect = (t) => {
         if (key(t.toAccountId) === id) return t.toAmount ?? t.amount;
-        return t.type === 'income' ? t.amount : -t.amount;
+        return sourceEffect(t);
     };
     const own = confirmed(transactions)
         .filter((t) => key(t.accountId) === id || key(t.toAccountId) === id)
@@ -118,4 +132,4 @@ function analyze(transactions, month, currency) {
     };
 }
 
-module.exports = { accountBalances, accountStatement, budgetProgress, budgetLevel, analyze };
+module.exports = { accountBalances, accountStatement, creditStatus, budgetProgress, budgetLevel, analyze };

@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { toCents, normalizeCurrency } = require('../src/domain/money');
 const { isDate, addMonths } = require('../src/domain/dates');
 const { normalizeReceipt, receiptTotalCents, isAmbiguousPayment, matchAccount } = require('../src/domain/receipt');
-const { accountBalances, accountStatement, budgetProgress, analyze } = require('../src/domain/finance');
+const { accountBalances, accountStatement, creditStatus, budgetProgress, analyze } = require('../src/domain/finance');
 
 const tx = (over) => ({ type: 'expense', status: 'confirmed', currency: 'PEN', amount: 1000, date: '2026-11-10', merchant: '', categoryId: 'food', ...over });
 
@@ -51,6 +51,24 @@ test('estado de cuenta: saldo arrastrado y transferencias entrantes', () => {
     ], '2026-11');
     assert.deepEqual([statement.opening, statement.inflow, statement.outflow, statement.closing], [800, 1000, 300, 1500]);
     assert.deepEqual(statement.entries.map((e) => [e.change, e.balance]), [[-300, 1500], [1000, 1800]]);
+});
+
+test('línea de crédito: usado y disponible', () => {
+    const card = { kind: 'card', creditLimit: 100000 };
+    assert.deepEqual(creditStatus(card, -30000), { limit: 100000, used: 30000, available: 70000, level: 'ok' });
+    assert.equal(creditStatus(card, -120000).available, -20000);
+    assert.equal(creditStatus(card, -120000).level, 'exceeded');
+    assert.deepEqual([creditStatus(card, 5000).used, creditStatus(card, 5000).available], [0, 105000]);
+    assert.equal(creditStatus({ kind: 'bank' }, -1), null);
+    assert.equal(creditStatus({ kind: 'card' }, -1), null);
+});
+
+test('ajustes de saldo: cambian el saldo, no los análisis', () => {
+    const list = [tx({ type: 'adjustment', accountId: 'a', amount: 500 }), tx({ type: 'adjustment', accountId: 'a', amount: -200 })];
+    assert.equal(accountBalances([{ _id: 'a', initialBalance: 1000 }], list).get('a'), 1300);
+    assert.equal(accountStatement({ _id: 'a', initialBalance: 1000 }, list, '2026-11').closing, 1300);
+    const report = analyze(list, '2026-11', 'PEN');
+    assert.deepEqual([report.expense, report.income], [0, 0]);
 });
 
 test('presupuestos separan moneda, mes y estado', () => {

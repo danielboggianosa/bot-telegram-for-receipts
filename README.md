@@ -23,6 +23,8 @@ Bot de Telegram que lee fotos de comprobantes y panel web para cuentas, movimien
 - Los pagos por Yape, Plin o transferencia quedan pendientes hasta que indiques si son un gasto o una transferencia propia.
 - Solo los movimientos confirmados cuentan en saldos, presupuestos y análisis.
 - Un gasto sin cuenta cuenta en presupuestos y análisis, pero no cambia ningún saldo.
+- En una tarjeta de crédito se registran la línea y la deuda actual. Las compras reducen el disponible; el pago de la tarjeta se registra como transferencia desde otra cuenta.
+- **Ajustar saldo** (en Cuentas) registra la diferencia con el saldo real. No cuenta como gasto ni ingreso, y se puede deshacer eliminando el ajuste en Movimientos.
 - El bot avisa al llegar al 80 % de un presupuesto y al superarlo.
 - Los recibos de la versión anterior se importan desde **Movimientos** como pendientes. Haz antes una copia de la base de datos.
 
