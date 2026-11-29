@@ -37,10 +37,23 @@ const transactionSchema = new Schema({
     merchant: { type: String, default: '', maxlength: 200 },
     note: { type: String, default: '', maxlength: 500 },
     receiptId: { type: String },
+    recurringId: ref('Recurring'),
     createdBy: { type: Number, default: null },
 }, { timestamps: true });
 transactionSchema.index({ receiptId: 1 }, { unique: true, sparse: true });
 const Transaction = mongoose.model('Transaction', transactionSchema);
+
+// Compromiso mensual. No genera gastos: los pagos son movimientos vinculados a él.
+const Recurring = mongoose.model('Recurring', new Schema({
+    name: { type: String, required: true, trim: true, maxlength: 100 },
+    amount: { type: Number, required: true, min: 1 },
+    currency,
+    categoryId: ref('Category'),
+    accountId: ref('Account'),
+    day: { type: Number, default: 1, min: 1, max: 31 },
+    startMonth: { type: String, required: true },
+    endMonth: { type: String, default: null },
+}, { timestamps: true }));
 
 // Presupuesto mensual: se aplica a todos los meses.
 const budgetSchema = new Schema({
@@ -108,4 +121,4 @@ async function seedCategories() {
         .flatMap(([kind, names]) => names.map((name) => ({ name, kind }))));
 }
 
-module.exports = { DEFAULT_CATEGORIES, Account, Category, Transaction, Budget, Receipt, AiUsage, seedCategories };
+module.exports = { Recurring, DEFAULT_CATEGORIES, Account, Category, Transaction, Budget, Receipt, AiUsage, seedCategories };

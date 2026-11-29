@@ -149,6 +149,19 @@ td { vertical-align: middle; }
 .row-action.ok { background: var(--success-text); border-color: var(--success-text); color: #fff; }
 .row-action span { display: none; }
 
+/* Recurrentes */
+.field > label { font-size: 0.8rem; font-weight: 700; color: var(--gray-600); }
+.badge.recurring { display: table; margin-top: 0.2rem; background: #fff4d6; color: #856404; }
+.badge.paid { background: #e1f7ee; color: var(--success-text); }
+.badge.due { background: #fdeae8; color: var(--danger-text); }
+.badge.review { background: #fff4d6; color: #856404; }
+.history td, .history th { text-align: center; }
+.history th:first-child, .history td:first-child { position: sticky; left: 0; background: #fff; text-align: left; }
+.history .paid { color: var(--success-text); font-weight: 700; }
+.history .due { color: var(--danger-text); }
+.history .review { color: #856404; }
+.mobile-only { display: none; }
+
 /* Montos con operaciones */
 .amount { display: flex; flex-direction: column; min-width: 0; }
 .field .amount span { font-size: inherit; font-weight: inherit; color: inherit; }
@@ -276,3 +289,9 @@ button.destructive { background: var(--danger-text); border-color: var(--danger-
 .row > div:first-child { align-items: center; }
 .row > div > span:not(.row-actions) { margin-left: auto; }
 @media (max-width: 767px) { .row .row-action { width: 2.75rem; height: 2.75rem; } }
+@media (max-width: 767px) { .mobile-only { display: block; } .history th:first-child, .history td:first-child { max-width: 8rem; white-space: normal; } }
+.recurrence { display: flex; flex-direction: column; gap: 0.35rem; }
+.recurrence p { margin: 0; font-size: 0.85rem; }
+.recurrence .check { align-items: center; cursor: pointer; min-height: 2.5rem; }
+.recurrence .check input { width: 1.2rem; height: 1.2rem; margin: 0; flex: none; accent-color: var(--primary); }
+.recurrence .check span { color: var(--gray-800); }

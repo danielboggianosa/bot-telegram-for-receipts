@@ -1,5 +1,6 @@
 const { randomUUID } = require('crypto');
-const { Receipt, Category, Account, Transaction } = require('../models');
+const { Receipt, Category, Account, Transaction, Recurring } = require('../models');
+const { matchRecurring } = require('../domain/recurring');
 const { receiptTotalCents, isAmbiguousPayment, receiptDate, matchAccount } = require('../domain/receipt');
 const { normalizeCurrency } = require('../domain/money');
 const { createTransaction } = require('./transactions');
@@ -19,15 +20,22 @@ async function transactionFromReceipt(receipt, { fallbackDate, createdBy = null,
     const category = categories.find((c) => c.name.toLowerCase() === wanted)
         || categories.find((c) => c.name === 'Otros');
 
+    const date = receiptDate(receipt, fallbackDate);
+    const merchant = String(receipt.store?.name || '').slice(0, 200);
+    const [plans, monthExpenses] = await Promise.all([
+        Recurring.find().lean(), Transaction.find({ date: { $regex: `^${date.slice(0, 7)}` } }).lean(),
+    ]);
+
     return createTransaction({
+        recurringId: matchRecurring(plans, monthExpenses, { merchant, currency, date })?._id || null,
         type: 'expense',
         status: forcePending || isAmbiguousPayment(receipt) ? 'pending' : 'confirmed',
-        date: receiptDate(receipt, fallbackDate),
+        date,
         amount,
         currency,
         accountId: matchAccount(accounts, receipt.payment, currency)?._id || null,
         categoryId: category?._id || null,
-        merchant: String(receipt.store?.name || '').slice(0, 200),
+        merchant,
         receiptId: receipt.id,
         createdBy,
     });

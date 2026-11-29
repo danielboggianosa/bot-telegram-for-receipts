@@ -1,7 +1,7 @@
 const { createHash } = require('crypto');
 const mongoose = require('mongoose');
 const yazl = require('yazl');
-const { Account, Category, Transaction, Budget, Receipt, AiUsage } = require('../models');
+const { Account, Category, Transaction, Budget, Receipt, AiUsage, Recurring } = require('../models');
 const { accountBalances } = require('../domain/finance');
 const { toCsv } = require('../domain/csv');
 
@@ -11,8 +11,10 @@ const VERSION = 1;
 // El orden importa al leer: nombre del archivo y modelo.
 const COLLECTIONS = {
     accounts: Account, categories: Category, transactions: Transaction,
-    budgets: Budget, receipts: Receipt, aiusage: AiUsage,
+    budgets: Budget, receipts: Receipt, aiusage: AiUsage, recurring: Recurring,
 };
+// Colecciones añadidas después: los respaldos anteriores no las traen.
+const OPTIONAL = ['recurring'];
 
 const imageEntry = (key) => `imagenes/${key}`;
 const money = (cents) => (cents === null || cents === undefined ? '' : cents / 100);
@@ -25,10 +27,11 @@ async function readCollections() {
     return Object.fromEntries(entries);
 }
 
-function csvFiles({ accounts, categories, transactions, budgets, receipts, aiusage }) {
+function csvFiles({ accounts, categories, transactions, budgets, receipts, aiusage, recurring }) {
     const names = (list) => new Map(list.map((x) => [String(x._id), x.name]));
     const accountName = names(accounts);
     const categoryName = names(categories);
+    const recurringName = names(recurring);
     const name = (map, id) => (id ? map.get(String(id)) || '' : '');
     const balances = accountBalances(accounts, transactions);
     const table = (columns, rows) => toCsv(columns.split(','), rows);
@@ -40,13 +43,13 @@ function csvFiles({ accounts, categories, transactions, budgets, receipts, aiusa
                 saldo_actual: money(balances.get(String(a._id))), linea_credito: money(a.creditLimit), ultimos4: a.last4,
                 medios_pago: (a.paymentMethods || []).join('; '), archivada: Boolean(a.archived),
             }))),
-        'movimientos.csv': table('id,fecha,tipo,estado,monto,moneda,cuenta,cuenta_destino,monto_destino,categoria,comercio,nota,recibo_id',
+        'movimientos.csv': table('id,fecha,tipo,estado,monto,moneda,cuenta,cuenta_destino,monto_destino,categoria,comercio,nota,recibo_id,recurrente',
             transactions.map((t) => ({
                 id: String(t._id), fecha: t.date, tipo: t.type, estado: t.status, monto: money(t.amount), moneda: t.currency,
                 cuenta: name(accountName, t.accountId), cuenta_destino: name(accountName, t.toAccountId),
                 monto_destino: money(t.toAmount),
                 categoria: t.splits?.length ? 'DIVIDIDO' : name(categoryName, t.categoryId),
-                comercio: t.merchant, nota: t.note, recibo_id: t.receiptId,
+                comercio: t.merchant, nota: t.note, recibo_id: t.receiptId, recurrente: name(recurringName, t.recurringId),
             }))),
         // Una fila por categoría: sirve para sumar gastos sin contar dos veces los divididos.
         'movimientos_por_categoria.csv': table('movimiento_id,fecha,tipo,estado,categoria,monto,moneda',
@@ -55,6 +58,11 @@ function csvFiles({ accounts, categories, transactions, budgets, receipts, aiusa
                     movimiento_id: String(t._id), fecha: t.date, tipo: t.type, estado: t.status,
                     categoria: name(categoryName, part.categoryId), monto: money(part.amount), moneda: t.currency,
                 })))),
+        'recurrentes.csv': table('nombre,monto,moneda,categoria,cuenta,dia,mes_inicio,ultimo_mes',
+            recurring.map((r) => ({
+                nombre: r.name, monto: money(r.amount), moneda: r.currency, categoria: name(categoryName, r.categoryId),
+                cuenta: name(accountName, r.accountId), dia: r.day, mes_inicio: r.startMonth, ultimo_mes: r.endMonth,
+            }))),
         'categorias.csv': table('id,nombre,tipo',
             categories.map((c) => ({ id: String(c._id), nombre: c.name, tipo: c.kind }))),
         'presupuestos.csv': table('categoria,moneda,monto_mensual',
@@ -137,4 +145,4 @@ async function writeBackup(output, { readImage }) {
     return manifest;
 }
 
-module.exports = { writeBackup, readCollections, COLLECTIONS, FORMAT, VERSION, imageEntry };
+module.exports = { OPTIONAL, writeBackup, readCollections, COLLECTIONS, FORMAT, VERSION, imageEntry };

@@ -5,7 +5,8 @@ const { pipeline } = require('stream/promises');
 const { Transform } = require('stream');
 const { timingSafeEqual, createHash } = require('crypto');
 const express = require('express');
-const { Account, Category, Transaction, Budget, Receipt, AiUsage } = require('../models');
+const { Account, Category, Transaction, Budget, Receipt, AiUsage, Recurring } = require('../models');
+const { recurringReport } = require('../domain/recurring');
 const { sumUsage, usageReport } = require('../domain/usage');
 const { readImage } = require('../services/storage');
 const { writeBackup } = require('../services/backup');
@@ -13,7 +14,7 @@ const { restoreBackup, previewBackup, BackupError } = require('../services/resto
 const { uploadImage } = require('../services/storage');
 const { accountBalances, accountStatement, creditStatus, budgetProgress, analyze } = require('../domain/finance');
 const { CURRENCIES } = require('../domain/money');
-const { isMonth, today } = require('../domain/dates');
+const { isMonth, isDate, today } = require('../domain/dates');
 const { ValidationError, check } = require('../domain/validation');
 const { createTransaction, updateTransaction, FIELDS } = require('../services/transactions');
 const { importExistingReceipts } = require('../services/receipts');
@@ -142,8 +143,9 @@ function createApp({ panelToken, timezone, backupDir = 'backups' }) {
         const used = await Transaction.exists({
             $or: [{ categoryId: req.params.id }, { 'splits.categoryId': req.params.id }],
         })
-            || await Budget.exists({ categoryId: req.params.id });
-        check(!used, 'La categoría tiene movimientos o presupuestos');
+            || await Budget.exists({ categoryId: req.params.id })
+            || await Recurring.exists({ categoryId: req.params.id });
+        check(!used, 'La categoría tiene movimientos, presupuestos o recurrentes');
         found(res, await Category.findByIdAndDelete(req.params.id));
     });
 
@@ -155,7 +157,9 @@ function createApp({ panelToken, timezone, backupDir = 'backups' }) {
         res.json(await Transaction.find(filter).sort({ date: -1, createdAt: -1 }).lean());
     });
     api.post('/transactions', async (req, res) =>
-        res.status(201).json(await createTransaction(pick(req.body, FIELDS))));
+        res.status(201).json(await createTransaction({
+            ...pick(req.body, FIELDS), makeRecurring: req.body?.makeRecurring === true,
+        })));
     api.patch('/transactions/:id', async (req, res) => found(res, await updateTransaction(req.params.id, req.body || {})));
     api.delete('/transactions/:id', async (req, res) => found(res, await Transaction.findByIdAndDelete(req.params.id)));
 
@@ -250,6 +254,66 @@ function createApp({ panelToken, timezone, backupDir = 'backups' }) {
             Receipt.countDocuments(), Receipt.countDocuments({ image_key: { $nin: [null, ''] } }),
         ]);
         res.json({ accounts, transactions, categories, budgets, receipts, images });
+    });
+
+    // Recurrentes
+    const recurringData = async (body) => {
+        const data = pick(body, ['name', 'amount', 'currency', 'categoryId', 'accountId', 'day', 'startMonth', 'endMonth']);
+        check(typeof data.name === 'string' && data.name.trim(), 'Escribe un nombre');
+        check(Number.isSafeInteger(data.amount) && data.amount > 0, 'El monto debe ser mayor que cero');
+        check(CURRENCIES.includes(data.currency), 'Moneda no válida');
+        check(Number.isInteger(data.day) && data.day >= 1 && data.day <= 31, 'El día debe estar entre 1 y 31');
+        check(isMonth(data.startMonth), 'Mes de inicio no válido');
+        check(!data.endMonth || (isMonth(data.endMonth) && data.endMonth >= data.startMonth), 'El último mes no puede ser anterior al inicio');
+        check(!data.categoryId || await Category.exists({ _id: String(data.categoryId), kind: 'expense' }), 'Elige una categoría de gasto');
+        check(!data.accountId || await Account.exists({ _id: String(data.accountId), currency: data.currency }),
+            'La cuenta no existe o usa otra moneda');
+        return { ...data, categoryId: data.categoryId || null, accountId: data.accountId || null, endMonth: data.endMonth || null };
+    };
+
+    api.get('/recurring', async (req, res) => {
+        const month = monthOf(req);
+        const [plans, transactions] = await Promise.all([
+            Recurring.find().sort({ day: 1, name: 1 }).lean(), Transaction.find({ recurringId: { $ne: null } }).lean(),
+        ]);
+        res.json({ plans, ...recurringReport(plans, transactions, month) });
+    });
+    api.post('/recurring', async (req, res) => res.status(201).json(await Recurring.create(await recurringData(req.body))));
+    api.patch('/recurring/:id', async (req, res) => {
+        const current = await Recurring.findById(req.params.id).lean();
+        if (!current) return found(res, null);
+        // La moneda es fija: los pagos vinculados ya la usan.
+        const data = await recurringData({ ...current, categoryId: current.categoryId && String(current.categoryId),
+            accountId: current.accountId && String(current.accountId), ...req.body, currency: current.currency });
+        found(res, await Recurring.findByIdAndUpdate(req.params.id, data, { returnDocument: 'after', runValidators: true }));
+    });
+    api.delete('/recurring/:id', async (req, res) => {
+        const plan = await Recurring.findByIdAndDelete(req.params.id);
+        // Los gastos se conservan; solo dejan de estar vinculados.
+        if (plan) await Transaction.updateMany({ recurringId: plan._id }, { recurringId: null });
+        found(res, plan);
+    });
+    const paying = new Set();
+    api.post('/recurring/:id/pay', async (req, res) => {
+        const plan = await Recurring.findById(req.params.id).lean();
+        if (!plan) return found(res, null);
+        const date = String(req.body?.date || '');
+        check(isDate(date), 'Fecha no válida');
+        const lock = `${plan._id}:${date.slice(0, 7)}`;
+        // Evita registrar dos veces el mismo mes, también ante un doble clic.
+        if (paying.has(lock)) return res.status(409).json({ error: 'Ese pago ya se está registrando' });
+        paying.add(lock);
+        try {
+            if (await Transaction.exists({ recurringId: plan._id, date: { $regex: `^${date.slice(0, 7)}` } })) {
+                return res.status(409).json({ error: 'Ese mes ya tiene un pago registrado o por revisar' });
+            }
+            res.status(201).json(await createTransaction({
+                type: 'expense', date, amount: req.body.amount, currency: plan.currency,
+                accountId: req.body.accountId || null, categoryId: plan.categoryId, merchant: plan.name, recurringId: plan._id,
+            }));
+        } finally {
+            paying.delete(lock);
+        }
     });
 
     // Importación

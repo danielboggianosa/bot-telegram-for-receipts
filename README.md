@@ -29,6 +29,7 @@ Bot de Telegram que lee fotos de comprobantes y panel web para cuentas, movimien
 - **Tokens** muestra el consumo que informa OpenAI en cada llamada, por comprobante, por mes y global. Solo mide desde que existe esta función.
 - En **Movimientos**, «Comprobante» muestra la foto, el texto extraído y sus tokens. El servidor lee la imagen de S3, así que el usuario IAM necesita `s3:GetObject` sobre `recibos/*` además de `s3:PutObject`.
 - Los campos de monto de un movimiento aceptan operaciones: `3+4+5` queda en 12.00 (también `-`, `*` y `/`). En celular hay un botón **+**. Los decimales van con punto.
+- **Recurrentes:** al guardar un gasto se marca la casilla «Gasto recurrente». Si el comercio coincide con un recurrente activo se vincula a él; si no, crea uno. Con «Cambiar» se elige otro. La sección muestra lo pagado y pendiente de cada mes y los últimos 6 meses. No genera gastos automáticamente. Un recibo del bot se vincula solo si el comercio coincide exactamente con el nombre de un único recurrente aún sin pago ese mes.
 - El bot avisa al llegar al 80 % de un presupuesto y al superarlo.
 - Los recibos de la versión anterior se importan desde **Movimientos** como pendientes. Haz antes una copia de la base de datos.
 

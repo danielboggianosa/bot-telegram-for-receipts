@@ -1,7 +1,7 @@
 const { createHash } = require('crypto');
 const mongoose = require('mongoose');
 const yauzl = require('yauzl');
-const { COLLECTIONS, FORMAT, VERSION, imageEntry, readCollections } = require('./backup');
+const { OPTIONAL, COLLECTIONS, FORMAT, VERSION, imageEntry, readCollections } = require('./backup');
 const { DEFAULT_CATEGORIES } = require('../models');
 
 const { EJSON } = mongoose.mongo.BSON;
@@ -53,6 +53,10 @@ async function loadBackup(zip) {
     const data = {};
     for (const name of Object.keys(COLLECTIONS)) {
         const json = await zip.read(`datos/${name}.json`);
+        if (!json && !manifest.checksums?.[name] && OPTIONAL.includes(name)) {
+            data[name] = [];
+            continue;
+        }
         ensure(json && createHash('sha256').update(json).digest('hex') === manifest.checksums?.[name],
             `El archivo datos/${name}.json falta o está dañado`);
         data[name] = EJSON.parse(json.toString(), { relaxed: false });

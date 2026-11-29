@@ -8,6 +8,7 @@ import Accounts from './pages/Accounts';
 import Budgets from './pages/Budgets';
 import Categories from './pages/Categories';
 import Usage from './pages/Usage';
+import Recurring from './pages/Recurring';
 import Data from './pages/Data';
 import '@fontsource/nunito/400.css';
 import '@fontsource/nunito/600.css';
@@ -21,9 +22,10 @@ const PAGES = {
   Resumen: { Component: Summary, icon: 'gauge-high', filters: ['month', 'currency'] },
   Movimientos: { Component: Transactions, icon: 'right-left', filters: ['month'] },
   Presupuestos: { Component: Budgets, icon: 'chart-pie', filters: ['month'] },
+  Recurrentes: { Component: Recurring, icon: 'rotate', filters: ['month'] },
   Cuentas: { Component: Accounts, icon: 'wallet', filters: ['month'] },
   Categorías: { Component: Categories, icon: 'tags', filters: [] },
-  Tokens: { Component: Usage, icon: 'microchip', filters: ['month'] },
+  Tokens: { Component: Usage, icon: 'microchip', filters: ['month'], headerOnMobile: true },
   // En celular se abre desde el encabezado para no saturar la barra inferior.
   Datos: { Component: Data, icon: 'database', filters: [], headerOnMobile: true },
 };
@@ -106,7 +108,7 @@ function App() {
         <main>
           <h1>{page}</h1>
           <ActionSlot.Provider value={actionSlot}>
-            <Component month={month} currency={currency} />
+            <Component month={month} currency={currency} goTo={setPage} />
           </ActionSlot.Provider>
         </main>
       </div>

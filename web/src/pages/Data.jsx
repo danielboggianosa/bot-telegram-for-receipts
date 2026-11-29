@@ -13,7 +13,7 @@ function save(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-export default function Data() {
+export default function Data({ goTo }) {
   const { data, error, reload } = useData(['/export/summary']);
   const [busy, setBusy] = useState('');
   const [notice, setNotice] = useState('');
@@ -43,6 +43,7 @@ export default function Data() {
   return (
     <>
       {actionError}
+      <p className="mobile-only"><button type="button" onClick={() => goTo('Tokens')}><Icon name="microchip" /> Ver consumo de tokens</button></p>
       <section className="card">
         <h2>Exportar mis datos</h2>
         <p>

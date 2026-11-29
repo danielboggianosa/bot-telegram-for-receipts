@@ -54,7 +54,7 @@ export default function Summary({ month, currency }) {
           ))}</ul>
         </section>
         <section className="card">
-          <h2>Gastos recurrentes</h2>
+          <h2>Recurrentes detectados</h2>
           {!report.recurring.length && <p className="muted">Se detectan tras 3 meses con montos similares.</p>}
           <ul>{report.recurring.map((r) => (
             <li key={r.merchant}><span>{r.merchant} <small className="muted">{r.months} meses</small></span><b>{show(r.typicalAmount)}</b></li>

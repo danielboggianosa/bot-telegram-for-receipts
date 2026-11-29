@@ -4,6 +4,7 @@ const { toCents, normalizeCurrency } = require('../src/domain/money');
 const { validateTransaction } = require('../src/domain/validation');
 const { parseUsage, usageReport } = require('../src/domain/usage');
 const { toCsv } = require('../src/domain/csv');
+const { recurringReport, matchRecurring } = require('../src/domain/recurring');
 const { isDate, addMonths } = require('../src/domain/dates');
 const { normalizeReceipt, receiptTotalCents, isAmbiguousPayment, matchAccount } = require('../src/domain/receipt');
 const { accountBalances, accountStatement, creditStatus, budgetProgress, analyze } = require('../src/domain/finance');
@@ -128,6 +129,29 @@ test('calculadora de montos del panel', async () => {
     for (const text of ['', '3+', '+3', '3,50', '3++4', 'abc', '1/0', '0/0', '2**3', '(1+2)', 'alert(1)', '1e5']) {
         assert.equal(amountToCents(text), null, text);
     }
+});
+
+test('recurrentes: estado mes a mes y vínculo de recibos', () => {
+    const plan = (over) => ({ _id: 'n', name: 'Netflix', currency: 'PEN', amount: 4000, startMonth: '2026-09', endMonth: null, ...over });
+    const plans = [plan(), plan({ _id: 'g', name: 'Gimnasio', amount: 9000 }), plan({ _id: 'v', name: 'Viejo', endMonth: '2026-10' })];
+    const list = [
+        tx({ recurringId: 'n', amount: 4500, date: '2026-11-03' }),
+        tx({ recurringId: 'g', date: '2026-11-04', status: 'pending' }),
+        tx({ recurringId: 'n', date: '2026-10-03', amount: 4000 }),
+    ];
+    const report = recurringReport(plans, list, '2026-11');
+    assert.deepEqual(report.items.map((i) => [i.id, i.status, i.paid]), [['n', 'paid', 4500], ['g', 'review', 0]]);
+    assert.deepEqual(report.totals, [{ currency: 'PEN', count: 2, paidCount: 1, expected: 13000, paid: 4500, pending: 9000 }]);
+    assert.equal(report.months.length, 6);
+    const netflix = report.history.find((r) => r.id === 'n').months;
+    assert.deepEqual(netflix.slice(-3).map((m) => [m.active, m.status]), [[true, 'due'], [true, 'paid'], [true, 'paid']]);
+    assert.equal(netflix[0].active, false);
+
+    const receipt = { merchant: ' netflix ', currency: 'PEN', date: '2026-12-03' };
+    assert.equal(matchRecurring(plans, list, receipt)._id, 'n');
+    assert.equal(matchRecurring(plans, list, { ...receipt, date: '2026-11-09' }), null, 'ya pagado');
+    assert.equal(matchRecurring(plans, list, { ...receipt, currency: 'USD' }), null);
+    assert.equal(matchRecurring([plan(), plan({ _id: 'otro' })], [], receipt), null, 'ambiguo');
 });
 
 test('presupuestos separan moneda, mes y estado', () => {

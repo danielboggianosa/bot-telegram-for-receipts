@@ -11,7 +11,12 @@ const SIGNS = { expense: '−', income: '+', transfer: '', adjustment: '' };
 // Los ajustes se crean desde Cuentas: aquí se pueden ver y eliminar, no editar.
 const LABELS = { ...TYPES, adjustment: 'Ajuste' };
 
-function Editor({ initial, accounts, categories, onSave, onCancel }) {
+function Editor({ initial, accounts, categories, recurring, onSave, onCancel }) {
+  const [recurrent, setRecurrent] = useState(Boolean(initial?.recurringId));
+  // '' decide por el nombre del comercio; 'new' fuerza uno nuevo; un id vincula a ese recurrente.
+  const [planChoice, setPlanChoice] = useState(initial?.recurringId || '');
+  const [choosing, setChoosing] = useState(false);
+  const [merchant, setMerchant] = useState(initial?.merchant || '');
   const [type, setType] = useState(initial?.type || 'expense');
   const [accountId, setAccountId] = useState(initial?.accountId || '');
   const [toAccountId, setToAccountId] = useState(initial?.toAccountId || '');
@@ -25,6 +30,10 @@ function Editor({ initial, accounts, categories, onSave, onCancel }) {
   const total = Math.max(0, amountToCents(amount) || 0);
   const [received, setReceived] = useState(initial?.toAmount ? String(initial.toAmount / 100) : '');
   const split = type !== 'transfer' && rows;
+  const plans = recurring.filter((p) => p.currency === (accounts.find((a) => a._id === accountId)?.currency || currency));
+  const sameName = plans.filter((p) => !p.endMonth && p.name.trim().toLowerCase() === merchant.trim().toLowerCase());
+  const linkedPlan = planChoice === 'new' ? null
+    : plans.find((p) => p._id === planChoice) || (sameName.length === 1 ? sameName[0] : null);
   const incomplete = split && (total <= 0 || hasEmptyRows(rows) || unassigned(rows, total) !== 0);
   const ownCategories = categories.filter((c) => c.kind === type);
   const changeType = (value) => {
@@ -48,7 +57,10 @@ function Editor({ initial, accounts, categories, onSave, onCancel }) {
   const submit = (event) => {
     const values = formValues(event);
     if (incomplete) return;
+    const isRecurrent = type === 'expense' && recurrent;
     onSave({
+      recurringId: isRecurrent ? linkedPlan?._id || null : null,
+      makeRecurring: isRecurrent && !linkedPlan,
       type,
       status: 'confirmed',
       date: values.date,
@@ -59,7 +71,7 @@ function Editor({ initial, accounts, categories, onSave, onCancel }) {
       toAmount: crossCurrency ? amountToCents(received) : null,
       categoryId: split || type === 'transfer' ? null : categoryId || null,
       splits: split ? rows.map((r) => ({ categoryId: r.categoryId, amount: amountToCents(r.amount) })) : [],
-      merchant: values.merchant || '',
+      merchant,
       note: values.note || '',
     });
   };
@@ -87,8 +99,30 @@ function Editor({ initial, accounts, categories, onSave, onCancel }) {
         </select></Field>
       )}
       {crossCurrency && <div className="field"><span>Monto recibido ({target.currency})</span><AmountInput label="Monto recibido" value={received} onChange={setReceived} currency={target.currency} /></div>}
-      <Field label="Comercio o persona"><input name="merchant" maxLength="200" defaultValue={initial?.merchant} /></Field>
+      <Field label="Comercio o persona"><input name="merchant" maxLength="200" value={merchant} onChange={(e) => setMerchant(e.target.value)} /></Field>
       <Field label="Nota"><input name="note" maxLength="500" defaultValue={initial?.note} /></Field>
+      {type === 'expense' && (
+        <div className="wide recurrence">
+          <label className="check">
+            <input type="checkbox" checked={recurrent} onChange={(e) => setRecurrent(e.target.checked)} />
+            <span><b>Gasto recurrente</b> (se repite cada mes)</span>
+          </label>
+          {recurrent && (
+            <p className="muted" aria-live="polite">
+              {linkedPlan ? <>Se registrará como pago de <b>{linkedPlan.name}</b> ({money(linkedPlan.amount, linkedPlan.currency)}).</> : 'Se creará un recurrente mensual con este gasto.'}
+              {plans.length > 0 && !choosing && <> <button type="button" className="link" onClick={() => setChoosing(true)}>Cambiar</button></>}
+            </p>
+          )}
+          {recurrent && choosing && (
+            <Field label="Pago de">
+              <select value={linkedPlan?._id || 'new'} onChange={(e) => setPlanChoice(e.target.value)}>
+                <option value="new">Crear un recurrente nuevo</option>
+                {plans.map((p) => <option key={p._id} value={p._id}>{p.name} ({money(p.amount, p.currency)})</option>)}
+              </select>
+            </Field>
+          )}
+        </div>
+      )}
       {type !== 'transfer' && (split ? (
         <SplitEditor rows={rows} onChange={setRows} categories={ownCategories} total={total} currency={effective} onRemoveSplit={stopSplit} />
       ) : (
@@ -115,7 +149,7 @@ function ReceiptPeek({ id }) {
 }
 
 export default function Transactions({ month }) {
-  const { data, error, reload } = useData([`/transactions?month=${month}`, '/transactions?status=pending', '/accounts', '/categories']);
+  const { data, error, reload } = useData([`/transactions?month=${month}`, '/transactions?status=pending', '/accounts', '/categories', `/recurring?month=${month}`]);
   const [editing, setEditing] = useState(null);
   const [creating, setCreating] = useState(false);
   const [receiptId, setReceiptId] = useState(null);
@@ -123,7 +157,7 @@ export default function Transactions({ month }) {
   const [notice, setNotice] = useState('');
   const [run, actionError] = useAction();
   if (!data) return <Status error={error} />;
-  const [list, pending, accounts, categories] = data;
+  const [list, pending, accounts, categories, { plans: recurring }] = data;
   const accountNames = byId(accounts);
   const categoryNames = byId(categories);
 
@@ -165,7 +199,7 @@ export default function Transactions({ month }) {
         <tr key={t._id}>
           <td className="c-date">{t.date}</td>
           <td className="c-type"><span className={`badge ${t.type}`}>{LABELS[t.type]}</span></td>
-          <td className="c-detail">{t.merchant || t.note || '—'}</td>
+          <td className="c-detail">{t.merchant || t.note || '—'}{t.recurringId && <span className="badge recurring"><Icon name="rotate" /> Recurrente</span>}</td>
           <td className="c-category"><CategoryCell transaction={t} names={categoryNames} /></td>
           <td className="c-account">{accountNames.get(t.accountId)?.name || '—'}{t.toAccountId && ` → ${accountNames.get(t.toAccountId)?.name}`}</td>
           <td className={`num c-amount ${t.type === 'income' ? 'in' : ''}`}>{amountText(t)}</td>
@@ -192,7 +226,7 @@ export default function Transactions({ month }) {
         <Modal title={editing ? 'Editar movimiento' : 'Nuevo movimiento'} onClose={close}>
           {formError}
           {editing?.receiptId && <ReceiptPeek id={editing.receiptId} />}
-          <Editor key={editing?._id || 'new'} initial={editing} accounts={accounts} categories={categories}
+          <Editor key={editing?._id || 'new'} initial={editing} accounts={accounts} categories={categories} recurring={recurring}
             onSave={save} onCancel={close} />
         </Modal>
       )}
