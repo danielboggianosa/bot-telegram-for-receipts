@@ -55,6 +55,7 @@ section.card > h2:first-child, .card.grid > h2 { margin: -1.25rem -1.25rem 1rem;
 .success { --tone: var(--success); --tone-text: var(--success-text); }
 .info { --tone: var(--info); --tone-text: #1f6f7b; }
 .warning { --tone: var(--warning); --tone-text: #856404; }
+.stat.danger { --tone: var(--danger); --tone-text: var(--danger-text); }
 .stat { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .stat-label { font-size: 0.75rem; font-weight: 800; text-transform: uppercase; color: var(--tone-text); }
 .stat-icon { font-size: 1.9rem; color: var(--gray-300); }
@@ -258,3 +259,6 @@ body:has(dialog[open]) { overflow: hidden; }
 .check input { min-height: auto; margin-top: 0.25rem; }
 button.destructive { background: var(--danger-text); border-color: var(--danger-text); }
 @media (max-width: 767px) { .new-button .full { display: none; } .new-button .short { display: inline; } }
+.row.total { margin: 0; }
+.row.total .bar { height: 1rem; }
+.outside { margin: 0.75rem 0 0; }
