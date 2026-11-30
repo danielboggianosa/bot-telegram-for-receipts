@@ -301,3 +301,13 @@ button.destructive { background: var(--danger-text); border-color: var(--danger-
 .badge.countdown.current { background: #e3e9fb; color: var(--primary-dark); }
 .badge.countdown.upcoming { background: #fff4d6; color: #856404; }
 .row > .cycle > span:not(.row-actions) { margin-left: 0; }
+.period .cycle { margin-top: 0; }
+.period > .bar { margin-top: 0.6rem; }
+.period p { margin: 0.5rem 0 0; }
+.period > p:first-child { margin-top: 0; }
+.period-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.25rem; margin-top: 0.9rem; }
+.period-actions:empty { display: none; }
+.badge.countdown.due, .badge.countdown.overdue { background: #fff4d6; color: #856404; }
+.badge.countdown.closed { background: var(--gray-200); color: var(--gray-600); }
+.period .badge.countdown { white-space: normal; }
+@media (max-width: 767px) { .period-actions button:not(.link) { flex: 1 1 100%; min-height: 3rem; } .period-actions button.link { min-height: 2.5rem; } .filters .period-select { flex: 1; min-width: 0; } }

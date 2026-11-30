@@ -1,7 +1,9 @@
 const { Account, Category, Transaction, Budget, Recurring } = require('../models');
 const { validateTransaction, check } = require('../domain/validation');
-const { budgetProgress } = require('../domain/finance');
 const { addMonths } = require('../domain/dates');
+const { budgetProgress, periodProgress } = require('../domain/finance');
+const { findPeriod } = require('../domain/period');
+const { loadViews } = require('./periods');
 
 const FIELDS = ['type', 'status', 'date', 'amount', 'currency', 'accountId', 'toAccountId', 'toAmount',
     'categoryId', 'splits', 'merchant', 'note', 'recurringId'];
@@ -78,28 +80,35 @@ async function updateTransaction(id, changes) {
 }
 
 // Estado de los presupuestos afectados por un gasto (uno por cada categoría que toque).
-async function budgetStatusesFor(transaction) {
+// `now` define el final del periodo de sueldo abierto.
+async function budgetStatusesFor(transaction, now) {
     if (transaction.type !== 'expense' || transaction.status !== 'confirmed') return [];
-    const ids = transaction.splits?.length
+    const ids = (transaction.splits?.length
         ? transaction.splits.map((s) => s.categoryId)
-        : [transaction.categoryId].filter(Boolean);
-    const budgets = await Budget.find({ categoryId: { $in: ids }, currency: transaction.currency }).lean();
-    if (!budgets.length) return [];
+        : [transaction.categoryId].filter(Boolean)).map(String);
+    if (!ids.length) return [];
 
     const month = transaction.date.slice(0, 7);
-    const [expenses, categories, plans] = await Promise.all([
-        Transaction.find({
-            type: 'expense', date: { $gte: `${addMonths(month, -1)}-01`, $lte: `${addMonths(month, 1)}-31` },
-        }).lean(),
+    // Si la fecha cae en un periodo de sueldo, mandan sus presupuestos; antes del primero, los de fechas.
+    const period = findPeriod(await loadViews(now), transaction.date);
+    const range = period
+        ? { $gte: `${period.start.slice(0, 7)}-01` }
+        : { $gte: `${addMonths(month, -1)}-01`, $lte: `${addMonths(month, 1)}-31` };
+    const [expenses, categories, plans, budgets] = await Promise.all([
+        Transaction.find({ type: 'expense', date: range }).lean(),
         Category.find({ _id: { $in: ids } }).lean(),
-        Recurring.find({ categoryId: { $in: ids }, currency: transaction.currency }).lean(),
+        Recurring.find({ currency: transaction.currency }).lean(),
+        period ? [] : Budget.find({ categoryId: { $in: ids }, currency: transaction.currency }).lean(),
     ]);
     const names = new Map(categories.map((c) => [String(c._id), c.name]));
     // El aviso es solo para categorías con presupuesto propio; su límite incluye los recurrentes.
-    // Se evalúa el ciclo que contiene la fecha del gasto.
-    return budgetProgress(budgets, expenses, month, plans, transaction.date)
-        .filter((status) => status.id)
-        .map((status) => ({ ...status, category: names.get(status.categoryId) }));
+    // Sin periodo de sueldo se evalúa el ciclo que contiene la fecha del gasto.
+    const lines = period
+        ? periodProgress(period, expenses, plans)
+        : budgetProgress(budgets, expenses, month, plans.filter((p) => ids.includes(String(p.categoryId))), transaction.date);
+    return lines
+        .filter((line) => line.id && line.currency === transaction.currency && ids.includes(line.categoryId))
+        .map((line) => ({ ...line, category: names.get(line.categoryId) }));
 }
 
 module.exports = { createTransaction, updateTransaction, budgetStatusesFor, FIELDS };

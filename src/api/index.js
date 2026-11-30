@@ -5,8 +5,10 @@ const { pipeline } = require('stream/promises');
 const { Transform } = require('stream');
 const { timingSafeEqual, createHash } = require('crypto');
 const express = require('express');
-const { Account, Category, Transaction, Budget, Receipt, AiUsage, Recurring } = require('../models');
-const { recurringReport } = require('../domain/recurring');
+const { Account, Category, Transaction, Budget, Receipt, AiUsage, Recurring, PayPeriod } = require('../models');
+const { periodRoutes } = require('./periods');
+const { loadViews } = require('../services/periods');
+const { recurringReport, periodRecurring } = require('../domain/recurring');
 const { sumUsage, usageReport } = require('../domain/usage');
 const { readImage } = require('../services/storage');
 const { writeBackup } = require('../services/backup');
@@ -145,7 +147,8 @@ function createApp({ panelToken, timezone, backupDir = 'backups' }) {
             $or: [{ categoryId: req.params.id }, { 'splits.categoryId': req.params.id }],
         })
             || await Budget.exists({ categoryId: req.params.id })
-            || await Recurring.exists({ categoryId: req.params.id });
+            || await Recurring.exists({ categoryId: req.params.id })
+            || await PayPeriod.exists({ 'budgets.categoryId': req.params.id });
         check(!used, 'La categoría tiene movimientos, presupuestos o recurrentes');
         found(res, await Category.findByIdAndDelete(req.params.id));
     });
@@ -163,6 +166,23 @@ function createApp({ panelToken, timezone, backupDir = 'backups' }) {
         })));
     api.patch('/transactions/:id', async (req, res) => found(res, await updateTransaction(req.params.id, req.body || {})));
     api.delete('/transactions/:id', async (req, res) => found(res, await Transaction.findByIdAndDelete(req.params.id)));
+
+    // Las escrituras van en fila para que dos peticiones no creen periodos cruzados.
+    let budgetQueue = Promise.resolve();
+    const inTurn = (task) => {
+        const result = budgetQueue.then(task);
+        budgetQueue = result.catch(() => {});
+        return result;
+    };
+    periodRoutes(api, { timezone, inTurn });
+    // Periodo de sueldo pedido con ?period=, o null si se consulta por mes.
+    const periodOf = async (req) => {
+        if (!req.query.period) return null;
+        const views = await loadViews(today(timezone));
+        const index = views.findIndex((v) => v.id === req.query.period);
+        check(index >= 0, 'El periodo no existe');
+        return { view: views[index], upTo: views.slice(0, index + 1) };
+    };
 
     // Presupuestos
     api.get('/budgets', async (req, res) => {
@@ -195,14 +215,6 @@ function createApp({ panelToken, timezone, backupDir = 'backups' }) {
     };
     const overlapMessage = (b) => `Ya hay un presupuesto para esa categoría y moneda en esas fechas (${
         b.startDate || 'sin inicio'} a ${b.endDate || 'sin fin'}). Ajusta sus fechas primero.`;
-    // Las escrituras van en fila para que dos peticiones no creen periodos cruzados.
-    let budgetQueue = Promise.resolve();
-    const inTurn = (task) => {
-        const result = budgetQueue.then(task);
-        budgetQueue = result.catch(() => {});
-        return result;
-    };
-
     api.get('/budgets/all', async (req, res) => res.json(await Budget.find().sort({ startDate: 1 }).lean()));
     api.post('/budgets', async (req, res) => inTurn(async () => {
         const data = await checkBudget(req.body);
@@ -222,7 +234,10 @@ function createApp({ panelToken, timezone, backupDir = 'backups' }) {
     api.get('/analytics', async (req, res) => {
         const currency = req.query.currency || 'PEN';
         check(CURRENCIES.includes(currency), 'Moneda no válida');
-        res.json(analyze(await Transaction.find({ status: 'confirmed', currency }).lean(), monthOf(req), currency));
+        const period = await periodOf(req);
+        const windows = period?.upTo.slice(-6).map((v) => ({ key: v.start, start: v.start, end: v.countEnd, until: v.end }));
+        const month = period ? period.view.end.slice(0, 7) : monthOf(req);
+        res.json(analyze(await Transaction.find({ status: 'confirmed', currency }).lean(), month, currency, windows));
     });
 
     // Recibos
@@ -298,11 +313,14 @@ function createApp({ panelToken, timezone, backupDir = 'backups' }) {
     };
 
     api.get('/recurring', async (req, res) => {
-        const month = monthOf(req);
+        const period = await periodOf(req);
+        const month = period ? period.view.end.slice(0, 7) : monthOf(req);
         const [plans, transactions] = await Promise.all([
             Recurring.find().sort({ day: 1, name: 1 }).lean(), Transaction.find({ recurringId: { $ne: null } }).lean(),
         ]);
-        res.json({ plans, ...recurringReport(plans, transactions, month) });
+        const report = recurringReport(plans, transactions, month);
+        // En un periodo de sueldo cambian los cobros y totales; el historial sigue por mes.
+        res.json({ plans, ...report, ...(period && periodRecurring(plans, transactions, period.view)) });
     });
     api.post('/recurring', async (req, res) => res.status(201).json(await Recurring.create(await recurringData(req.body))));
     api.patch('/recurring/:id', async (req, res) => {

@@ -58,4 +58,9 @@ export const money = (cents, currency) =>
   `${currency === 'USD' ? 'US$' : 'S/'} ${(cents / 100).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const toCents = (value) => Math.round(Number(value) * 100);
 export const todayDate = () => new Intl.DateTimeFormat('en-CA').format(new Date());
+const formatDate = (options) => (date) => new Intl.DateTimeFormat('es-PE', { ...options, timeZone: 'UTC' })
+  .format(new Date(`${date}T00:00:00Z`));
+export const dayMonth = formatDate({ day: 'numeric', month: 'short' });
+export const shortDate = formatDate({ day: 'numeric', month: 'short', year: 'numeric' });
+export const days = (count) => `${count} ${count === 1 ? 'día' : 'días'}`;
 export const byId = (list) => new Map(list.map((item) => [item._id, item]));

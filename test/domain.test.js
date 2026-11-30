@@ -4,11 +4,12 @@ const { toCents, normalizeCurrency } = require('../src/domain/money');
 const { validateTransaction } = require('../src/domain/validation');
 const { parseUsage, usageReport } = require('../src/domain/usage');
 const { toCsv } = require('../src/domain/csv');
-const { recurringReport, matchRecurring } = require('../src/domain/recurring');
+const { recurringReport, periodRecurring, matchRecurring } = require('../src/domain/recurring');
+const { nextExpected, periodViews, findPeriod, startError, seedBudgets, carryBudgets } = require('../src/domain/period');
 const { budgetCycle, countdown, periodsOverlap, toDated } = require('../src/domain/cycle');
 const { isDate, addMonths } = require('../src/domain/dates');
 const { normalizeReceipt, receiptTotalCents, isAmbiguousPayment, matchAccount } = require('../src/domain/receipt');
-const { accountBalances, accountStatement, creditStatus, budgetProgress, analyze } = require('../src/domain/finance');
+const { accountBalances, accountStatement, creditStatus, budgetProgress, periodProgress, analyze } = require('../src/domain/finance');
 
 const tx = (over) => ({ type: 'expense', status: 'confirmed', currency: 'PEN', amount: 1000, date: '2026-11-10', merchant: '', categoryId: 'food', ...over });
 
@@ -256,4 +257,90 @@ test('análisis y gastos recurrentes', () => {
     assert.equal(report.previousExpense, 14490);
     assert.equal(report.trend.length, 6);
     assert.deepEqual(report.recurring.map((r) => r.merchant), ['Netflix']);
+});
+
+const payPeriod = (id, start, over) => ({ _id: id, start, payDay: 28, budgets: [], ...over });
+
+test('periodo por sueldo: fin estimado, contador, atraso y cierre en la fecha real', () => {
+    assert.deepEqual([nextExpected('2026-11-28', 28), nextExpected('2026-11-26', 28), nextExpected('2026-12-01', 28),
+        nextExpected('2027-01-29', 31)], ['2026-12-28', '2026-12-28', '2026-12-28', '2027-02-28']);
+
+    const [open] = periodViews([payPeriod('a', '2026-11-28')], '2026-11-29');
+    assert.deepEqual([open.end, open.expected, open.days, open.open], ['2026-12-27', '2026-12-28', 30, true]);
+    assert.deepEqual(open.countdown, { phase: 'current', daysLeft: 29 });
+    const late = periodViews([payPeriod('a', '2026-11-28')], '2026-12-30')[0];
+    assert.deepEqual([late.end, late.countdown], ['2026-12-30', { phase: 'overdue', daysLeft: 2 }]);
+    assert.equal(periodViews([payPeriod('a', '2026-11-28')], '2026-12-28')[0].countdown.phase, 'due');
+
+    // Pagaron antes de lo esperado: el anterior se cierra la víspera, sin importar el orden de entrada.
+    const views = periodViews([payPeriod('b', '2026-12-26'), payPeriod('a', '2026-11-28')], '2026-12-26');
+    assert.deepEqual(views.map((v) => [v.id, v.start, v.end, v.open]), [['a', '2026-11-28', '2026-12-25', false], ['b', '2026-12-26', '2027-01-27', true]]);
+    assert.deepEqual(['2026-11-27', '2026-11-28', '2026-12-25', '2026-12-26', '2027-05-01'].map((d) => findPeriod(views, d)?.id || null),
+        [null, 'a', 'a', 'b', 'b']);
+});
+
+test('periodo por sueldo: fechas de pago válidas', () => {
+    const periods = [payPeriod('a', '2026-11-28'), payPeriod('b', '2026-12-26')];
+    assert.match(startError([], '2026-11-30', '2026-11-29'), /futuro/);
+    assert.equal(startError([], '2026-11-28', '2026-11-29'), null);
+    assert.match(startError(periods, '2026-12-27', '2027-02-01'), /posterior/);
+    assert.equal(startError(periods, '2027-01-28', '2027-02-01'), null);
+    assert.equal(startError(periods, '2026-12-28', '2027-02-01', 'b'), null, 'corregir el último');
+    assert.match(startError(periods, '2026-12-20', '2027-02-01', 'a'), /anterior/);
+    assert.match(startError(periods, '2026-12-01', '2027-02-01', 'b'), /posterior/);
+});
+
+test('periodo por sueldo: presupuestos iniciales y copia al siguiente', () => {
+    const old = (categoryId, amount, startDate, endDate = null) => ({ categoryId, currency: 'PEN', amount, startDate, endDate });
+    const seeded = seedBudgets([
+        old('food', 100, '2026-11-01', '2026-11-30'), old('food', 800, '2026-12-01'),
+        old('gift', 50, '2026-11-01', '2026-11-30'), old('past', 70, '2026-09-01', '2026-10-31'), old('later', 70, '2027-02-01'),
+    ], { start: '2026-11-28', end: '2026-12-27' });
+    assert.deepEqual(seeded.map((b) => [b.categoryId, b.amount, b.once]).sort(), [['food', 800, false], ['gift', 50, true]]);
+    assert.deepEqual(carryBudgets(seeded.map((b) => ({ ...b, _id: 'x' }))), [{ categoryId: 'food', currency: 'PEN', amount: 800, once: false }]);
+});
+
+test('periodo por sueldo: gasto, recurrentes y pagos atrasados', () => {
+    const plan = (id, categoryId, day, amount) => ({ _id: id, name: id, categoryId, currency: 'PEN', amount, day, startMonth: '2026-11' });
+    const plans = [plan('luz', 'services', 6, 300), plan('movil', 'services', 28, 40), plan('nube', 'tech', 21, 10), plan('previo', 'tech', 29, 25)];
+    const [view] = periodViews([payPeriod('a', '2026-11-28', { budgets: [
+        { _id: 'b1', categoryId: 'services', currency: 'PEN', amount: 500 },
+        { _id: 'b2', categoryId: 'late', currency: 'PEN', amount: 300, once: true },
+    ] })], '2026-11-29');
+    const list = [
+        // Luz de noviembre pagada tarde con el sueldo nuevo, en otra categoría: no paga la de diciembre.
+        tx({ date: '2026-11-29', categoryId: 'late', amount: 290, recurringId: 'luz' }),
+        // Pagado antes del cobro: no se vuelve a proyectar.
+        tx({ date: '2026-11-27', categoryId: 'tech', amount: 25, recurringId: 'previo' }),
+        tx({ date: '2026-11-27', categoryId: 'services', amount: 999 }),
+        tx({ date: '2026-11-30', categoryId: 'services', amount: 100 }),
+        tx({ date: '2027-01-15', categoryId: 'services', amount: 5 }),
+    ];
+    const lines = periodProgress(view, list, plans);
+    // El cobro «previo» del 29 de noviembre está en el periodo, pero ya se pagó antes: no suma.
+    assert.deepEqual(lines.map((l) => [l.categoryId, l.base, l.recurring, l.spent]),
+        [['services', 500, 340, 105], ['late', 300, 0, 290], ['tech', 0, 10, 0]]);
+
+    const report = periodRecurring(plans, list, view);
+    assert.deepEqual(report.items.map((i) => [i.id, i.due, i.status, i.paidBefore]), [
+        ['movil', '2026-11-28', 'due', false], ['previo', '2026-11-29', 'paid', true],
+        ['luz', '2026-12-06', 'due', false], ['nube', '2026-12-21', 'due', false]]);
+    assert.deepEqual(report.totals.map((t) => [t.count, t.expected, t.pending]), [[3, 350, 350]]);
+
+    // El cerrado solo cuenta hasta la víspera del siguiente pago.
+    const [closed] = periodViews([payPeriod('a', '2026-11-28', { budgets: view.budgets }), payPeriod('b', '2026-12-28')], '2027-01-20');
+    assert.equal(periodProgress(closed, list, plans)[0].spent, 100);
+});
+
+test('periodo atrasado de varios meses: no se salta cobros intermedios', () => {
+    const plan = { _id: 'p', name: 'P', categoryId: 'food', currency: 'PEN', amount: 10, day: 5, startMonth: '2026-01' };
+    const [view] = periodViews([payPeriod('a', '2026-11-28')], '2027-02-10');
+    assert.deepEqual(periodRecurring([plan], [], view).items.map((i) => i.due), ['2026-12-05', '2027-01-05', '2027-02-05']);
+});
+
+test('análisis por periodo de sueldo', () => {
+    const list = [tx({ date: '2026-11-27', amount: 1 }), tx({ date: '2026-11-28', type: 'income', amount: 5000 }),
+        tx({ date: '2026-12-10', amount: 200 }), tx({ date: '2026-12-28', amount: 4 })];
+    const report = analyze(list, '2026-12', 'PEN', [{ key: '2026-11-28', until: '2026-12-27', start: '2026-11-28', end: '2026-12-27' }]);
+    assert.deepEqual([report.expense, report.income, report.previousExpense, report.trend.length], [200, 5000, 0, 1]);
 });

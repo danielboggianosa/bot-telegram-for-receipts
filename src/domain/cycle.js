@@ -65,4 +65,4 @@ function toDated({ startMonth, endMonth, ...budget }) {
     };
 }
 
-module.exports = { covers, cycleStartOf, addDays, dayOfMonth, budgetCycle, countdown, periodsOverlap, toDated };
+module.exports = { covers, cycleStartOf, daysBetween, addDays, dayOfMonth, budgetCycle, countdown, periodsOverlap, toDated };

@@ -12,7 +12,7 @@ const { saveReceipt, findDuplicate, transactionFromReceipt } = require('../servi
 const { updateTransaction, budgetStatusesFor } = require('../services/transactions');
 
 async function budgetAlert(ctx, transaction) {
-    for (const status of await budgetStatusesFor(transaction)) {
+    for (const status of await budgetStatusesFor(transaction, today(config.timezone))) {
         if (status.level === 'ok') continue;
         const title = status.level === 'exceeded' ? '🚨 Presupuesto superado' : '⚠️ Presupuesto al 80 % o más';
         await ctx.reply(`${title}: ${status.category} (ciclo ${status.cycle.start} a ${status.cycle.end})\n` +

@@ -1,8 +1,8 @@
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { api, getToken, setToken, todayDate } from './lib';
+import { api, dayMonth, getToken, setToken, shortDate, todayDate, useData } from './lib';
 import { usePage, useTabState } from './navigation';
-import { ActionSlot, Icon, formValues, useAction } from './ui';
+import { ActionSlot, Icon, Status, formValues, useAction } from './ui';
 import Summary from './pages/Summary';
 import Transactions from './pages/Transactions';
 import Accounts from './pages/Accounts';
@@ -20,10 +20,11 @@ import '@fortawesome/fontawesome-free/css/solid.min.css';
 import './styles.css';
 
 const PAGES = {
-  Resumen: { Component: Summary, icon: 'gauge-high', filters: ['month', 'currency'] },
+  // `periods`: con periodo por sueldo se elige un periodo; «optional» permite además ver por mes calendario.
+  Resumen: { Component: Summary, icon: 'gauge-high', filters: ['month', 'currency'], periods: 'optional' },
   Movimientos: { Component: Transactions, icon: 'right-left', filters: ['month'] },
-  Presupuestos: { Component: Budgets, icon: 'chart-pie', filters: ['month'] },
-  Recurrentes: { Component: Recurring, icon: 'rotate', filters: ['month'] },
+  Presupuestos: { Component: Budgets, icon: 'chart-pie', filters: ['month'], periods: 'only' },
+  Recurrentes: { Component: Recurring, icon: 'rotate', filters: ['month'], periods: 'optional' },
   Cuentas: { Component: Accounts, icon: 'wallet', filters: ['month'] },
   Categorías: { Component: Categories, icon: 'tags', filters: [] },
   Tokens: { Component: Usage, icon: 'microchip', filters: ['month'], headerOnMobile: true },
@@ -67,13 +68,24 @@ function Login({ onLogin }) {
 
 function App() {
   const [logged, setLogged] = useState(Boolean(getToken()));
+  if (!logged) return <Login onLogin={() => setLogged(true)} />;
+  return <Panel onLogout={() => { setToken(''); setLogged(false); }} />;
+}
+
+function Panel({ onLogout }) {
   const [page, goTo] = usePage(Object.keys(PAGES));
   const [month, setMonth] = useTabState('month', todayDate().slice(0, 7), (v) => /^\d{4}-(0[1-9]|1[0-2])$/.test(v));
   const [currency, setCurrency] = useTabState('currency', 'PEN', (v) => v === 'PEN' || v === 'USD');
   const [actionSlot, setActionSlot] = useState(null);
-  if (!logged) return <Login onLogin={() => setLogged(true)} />;
+  // 'current' sigue al periodo abierto aunque se registre un pago nuevo.
+  const [view, setView] = useTabState('period', 'current', (v) => /^(current|calendar|[a-f0-9]{24})$/.test(v));
+  const { data: periodData, error: periodError, reload: reloadPeriods } = useData(['/periods']);
 
-  const { Component, filters } = PAGES[page];
+  const { Component, filters, periods: periodMode } = PAGES[page];
+  const periods = periodData?.[0] || [];
+  const usesPeriods = Boolean(periodMode) && periods.length > 0;
+  const period = !usesPeriods || (view === 'calendar' && periodMode === 'optional') ? null
+    : periods.find((p) => p.id === view) || periods.at(-1);
   return (
     <div className="shell">
       <aside className="sidebar">
@@ -89,7 +101,16 @@ function App() {
         <header className="topbar">
           <span className="app-title" aria-hidden="true">{page}</span>
           <div className="filters">
-            {filters.includes('month') && (
+            {usesPeriods && (
+              <select className="period-select" aria-label="Periodo" value={!period ? 'calendar' : period.open ? 'current' : period.id}
+                onChange={(e) => setView(e.target.value)}>
+                {[...periods].reverse().map((p) => (
+                  <option key={p.id} value={p.open ? 'current' : p.id}>{p.open ? 'Actual: ' : ''}{dayMonth(p.start)} – {shortDate(p.end)}</option>
+                ))}
+                {periodMode === 'optional' && <option value="calendar">Por mes calendario</option>}
+              </select>
+            )}
+            {filters.includes('month') && !period && (
               <input type="month" aria-label="Mes" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
             )}
             {filters.includes('currency') && (
@@ -102,14 +123,17 @@ function App() {
           <button className="link to-data" aria-label="Exportar datos" onClick={() => goTo('Datos')}>
             <Icon name="database" />
           </button>
-          <button className="link logout" aria-label="Salir" onClick={() => { setToken(''); setLogged(false); }}>
+          <button className="link logout" aria-label="Salir" onClick={onLogout}>
             <Icon name="right-from-bracket" /> <span>Salir</span>
           </button>
         </header>
         <main>
           <h1>{page}</h1>
           <ActionSlot.Provider value={actionSlot}>
-            <Component month={month} currency={currency} goTo={goTo} />
+            {periodMode && !periodData ? <Status error={periodError} /> : (
+              <Component month={month} currency={currency} goTo={goTo} period={period}
+                reloadPeriods={reloadPeriods} showCurrent={() => setView('current')} />
+            )}
           </ActionSlot.Provider>
         </main>
       </div>

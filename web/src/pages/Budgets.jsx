@@ -1,58 +1,17 @@
 import { useState } from 'react';
-import { api, byId, money, toCents, todayDate, useData } from '../lib';
-import { Bar, Field, Icon, Modal, NewButton, RowAction, Stat, Status, formValues, useAction } from '../ui';
+import { api, byId, days, money, shortDate, toCents, todayDate, useData } from '../lib';
+import { Bar, Field, Icon, Modal, NewButton, RowAction, Status, formValues, useAction } from '../ui';
+import BudgetTotals from './BudgetTotals';
+import PeriodBudgets from './PeriodBudgets';
+import { PaydayModal } from './PayPeriod';
 
 const CURRENCIES = ['PEN', 'USD'];
 
-// Totales de una moneda. `expense` es todo el gasto del mes, tenga o no presupuesto.
-function Totals({ currency, budgets, expense, month }) {
-  const sum = (field) => budgets.reduce((total, b) => total + b[field], 0);
-  const limit = sum('limit');
-  const spent = sum('spent');
-  const remaining = limit - spent;
-  const mixed = budgets.some((b) => b.cycle && !(b.cycle.start === `${month}-01` && b.cycle.end.startsWith(month)));
-  const outside = mixed ? 0 : expense - spent;
-  // Se redondea hacia abajo para no mostrar 100 % mientras quede presupuesto.
-  const percent = Math.floor((spent / limit) * 100);
-  const level = spent > limit ? 'exceeded' : spent >= limit * 0.8 ? 'warning' : 'ok';
-  const show = (cents) => money(cents, currency);
-
-  return (
-    <section aria-label={`Totales de ${month} en ${currency}`}>
-      <div className="tiles">
-        <Stat tone="primary" icon="bullseye" label={`Total proyectado · ${currency}`} value={show(limit)}>
-          <small>Presupuestos {show(sum('base'))} + recurrentes {show(sum('recurring'))}</small>
-        </Stat>
-        <Stat tone={level === 'ok' ? 'info' : 'warning'} icon="receipt" label={`Total gastado · ${currency}`} value={show(spent)}>
-          <small>{percent}% de lo proyectado</small>
-        </Stat>
-        <Stat tone={remaining < 0 ? 'danger' : 'success'} icon={remaining < 0 ? 'triangle-exclamation' : 'piggy-bank'}
-          label={`${remaining < 0 ? 'Excedido' : 'Disponible'} · ${currency}`} value={show(Math.abs(remaining))}>
-          <small>{remaining < 0 ? 'Sobre el total proyectado' : 'Por gastar del total proyectado'}</small>
-        </Stat>
-      </div>
-      <div className="card">
-        <div className="row total">
-          <div><b>Gastado frente a proyectado ({currency})</b><span>{show(spent)} de {show(limit)}</span></div>
-          <Bar value={spent} max={limit} level={level} />
-        </div>
-        {mixed && <p className="muted outside">Los totales suman el ciclo de cada presupuesto, que no coincide con el mes calendario.</p>}
-        {outside > 0 && (
-          <p className="muted outside">Además gastaste <b>{show(outside)}</b> fuera de lo proyectado. Gasto total del mes: <b>{show(expense)}</b>.</p>
-        )}
-      </div>
-    </section>
-  );
-}
-
-const shortDate = (date) => new Intl.DateTimeFormat('es-PE', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
-  .format(new Date(`${date}T00:00:00Z`));
 const validity = ({ startDate, endDate }) => {
   if (startDate && endDate) return `${shortDate(startDate)} a ${shortDate(endDate)}`;
   if (startDate) return `Desde ${shortDate(startDate)}, sin fin`;
   return endDate ? `Hasta ${shortDate(endDate)}` : 'Mes calendario, sin fechas';
 };
-const days = (count) => `${count} ${count === 1 ? 'día' : 'días'}`;
 function countdownText({ phase, daysLeft, last }) {
   if (phase === 'closed') return 'Ciclo cerrado';
   if (phase === 'upcoming') return `Empieza en ${days(daysLeft)}`;
@@ -79,7 +38,13 @@ function startsIn(startDate) {
   return left > 0 ? ` · empieza en ${days(left)}` : '';
 }
 
-export default function Budgets({ month, goTo }) {
+// Con periodos de sueldo se muestran sus presupuestos; si no, los de fechas.
+export default function Budgets(props) {
+  return props.period ? <PeriodBudgets {...props} /> : <DateBudgets {...props} />;
+}
+
+function DateBudgets({ month, goTo, reloadPeriods, showCurrent }) {
+  const [payday, setPayday] = useState(false);
   const { data, error, reload } = useData([`/budgets?month=${month}`, '/categories', '/budgets/all',
     ...CURRENCIES.map((c) => `/analytics?month=${month}&currency=${c}`)]);
   const [run, actionError] = useAction();
@@ -111,9 +76,16 @@ export default function Budgets({ month, goTo }) {
     <>
       <NewButton label="Nuevo presupuesto" onClick={() => open({})} />
       {actionError}
+      <section className="card period">
+        <p><b>¿Tu sueldo no llega el 1?</b> Organiza tus presupuestos de un pago al siguiente, aunque la fecha varíe.</p>
+        <div className="period-actions"><button type="button" onClick={() => setPayday(true)}><Icon name="money-bill-wave" /> Ya me pagaron</button></div>
+      </section>
+      {payday && <PaydayModal onClose={() => setPayday(false)} onDone={() => { setPayday(false); showCurrent(); reloadPeriods(); }} />}
       {reports.map((report) => {
         const own = budgets.filter((b) => b.currency === report.currency);
-        return own.length > 0 && <Totals key={report.currency} currency={report.currency} budgets={own} expense={report.expense} month={month} />;
+        const mixed = own.some((b) => b.cycle && !(b.cycle.start === `${month}-01` && b.cycle.end.startsWith(month)));
+        return own.length > 0 && <BudgetTotals key={report.currency} currency={report.currency} budgets={own}
+          expense={report.expense} label={month} mixed={mixed} />;
       })}
       <section className="card">
         <h2>Avance por ciclo · {month}</h2>

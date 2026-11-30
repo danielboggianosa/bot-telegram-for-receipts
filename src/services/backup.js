@@ -1,7 +1,7 @@
 const { createHash } = require('crypto');
 const mongoose = require('mongoose');
 const yazl = require('yazl');
-const { Account, Category, Transaction, Budget, Receipt, AiUsage, Recurring } = require('../models');
+const { Account, Category, Transaction, Budget, Receipt, AiUsage, Recurring, PayPeriod } = require('../models');
 const { accountBalances } = require('../domain/finance');
 const { toCsv } = require('../domain/csv');
 
@@ -11,10 +11,10 @@ const VERSION = 1;
 // El orden importa al leer: nombre del archivo y modelo.
 const COLLECTIONS = {
     accounts: Account, categories: Category, transactions: Transaction,
-    budgets: Budget, receipts: Receipt, aiusage: AiUsage, recurring: Recurring,
+    budgets: Budget, receipts: Receipt, aiusage: AiUsage, recurring: Recurring, payperiods: PayPeriod,
 };
 // Colecciones añadidas después: los respaldos anteriores no las traen.
-const OPTIONAL = ['recurring'];
+const OPTIONAL = ['recurring', 'payperiods'];
 
 const imageEntry = (key) => `imagenes/${key}`;
 const money = (cents) => (cents === null || cents === undefined ? '' : cents / 100);
@@ -27,7 +27,7 @@ async function readCollections() {
     return Object.fromEntries(entries);
 }
 
-function csvFiles({ accounts, categories, transactions, budgets, receipts, aiusage, recurring }) {
+function csvFiles({ accounts, categories, transactions, budgets, receipts, aiusage, recurring, payperiods }) {
     const names = (list) => new Map(list.map((x) => [String(x._id), x.name]));
     const accountName = names(accounts);
     const categoryName = names(categories);
@@ -70,6 +70,11 @@ function csvFiles({ accounts, categories, transactions, budgets, receipts, aiusa
                 categoria: name(categoryName, b.categoryId), moneda: b.currency, monto_mensual: money(b.amount),
                 fecha_inicio: b.startDate, fecha_fin: b.endDate,
             }))),
+        'presupuestos_por_sueldo.csv': table('inicio_periodo,dia_habitual,categoria,moneda,monto,solo_este_periodo',
+            payperiods.flatMap((p) => (p.budgets.length ? p.budgets : [{}]).map((b) => ({
+                inicio_periodo: p.start, dia_habitual: p.payDay, categoria: name(categoryName, b.categoryId),
+                moneda: b.currency, monto: money(b.amount), solo_este_periodo: b.once,
+            })))),
         'recibos.csv': table('recibo_id,comercio,numero,fecha_emision,total,moneda,medio_pago,categoria_sugerida,imagen,texto',
             receipts.map((r) => ({
                 recibo_id: r.id, comercio: r.store?.name, numero: r.invoice?.number, fecha_emision: r.invoice?.issue_date,

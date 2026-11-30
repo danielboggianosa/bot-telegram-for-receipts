@@ -69,6 +69,21 @@ const budgetSchema = new Schema({
 budgetSchema.index({ categoryId: 1, currency: 1, startDate: 1 }, { unique: true });
 const Budget = mongoose.model('Budget', budgetSchema);
 
+// Periodo de sueldo a sueldo. Existe al menos uno cuando se usa este modo; el final lo marca el siguiente.
+// Cada periodo guarda sus propios montos para conservar el historial.
+const PayPeriod = mongoose.model('PayPeriod', new Schema({
+    start: { type: String, required: true, unique: true },
+    // Día del mes en que normalmente se espera el pago.
+    payDay: { type: Number, required: true, min: 1, max: 31 },
+    budgets: [{
+        categoryId: { ...ref('Category'), required: true },
+        currency,
+        amount: { type: Number, required: true, min: 1 },
+        // De una sola vez: no se copia al periodo siguiente.
+        once: { type: Boolean, default: false },
+    }],
+}, { timestamps: true }));
+
 const text = (...names) => Object.fromEntries(names.map((n) => [n, String]));
 const decimal = (...names) => Object.fromEntries(names.map((n) => [n, Schema.Types.Decimal128]));
 
@@ -135,4 +150,4 @@ async function seedCategories() {
         .flatMap(([kind, names]) => names.map((name) => ({ name, kind }))));
 }
 
-module.exports = { migrate, Recurring, DEFAULT_CATEGORIES, Account, Category, Transaction, Budget, Receipt, AiUsage, seedCategories };
+module.exports = { migrate, PayPeriod, Recurring, DEFAULT_CATEGORIES, Account, Category, Transaction, Budget, Receipt, AiUsage, seedCategories };

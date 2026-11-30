@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import AmountInput from '../AmountInput';
 import { amountToCents } from '../amount';
-import { api, byId, money, todayDate, useData } from '../lib';
+import { api, byId, dayMonth, money, todayDate, useData } from '../lib';
 import { Bar, Field, Modal, NewButton, RowAction, Stat, Status, formValues, useAction } from '../ui';
 
 const STATUS = { paid: 'Pagado', due: 'Pendiente', review: 'Por revisar' };
@@ -75,8 +75,11 @@ function PayForm({ plan, month, accounts, onSave, onCancel }) {
   );
 }
 
-export default function Recurring({ month }) {
-  const { data, error, reload } = useData([`/recurring?month=${month}`, '/accounts', '/categories']);
+export default function Recurring({ month, period }) {
+  const range = period ? `period=${period.id}` : `month=${month}`;
+  const { data, error, reload } = useData([`/recurring?${range}`, '/accounts', '/categories']);
+  const scope = period ? 'del periodo' : 'del mes';
+  const span = period ? `${dayMonth(period.start)} al ${dayMonth(period.end)}` : month;
   // { kind: 'plan' | 'pay', plan }
   const [form, setForm] = useState(null);
   const [run, actionError] = useAction();
@@ -86,7 +89,8 @@ export default function Recurring({ month }) {
   const plans = byId(report.plans);
   const categoryNames = byId(categories);
 
-  const open = (kind, plan = {}) => runForm(async () => setForm({ kind, plan }));
+  // En un periodo cada cobro puede ser de un mes distinto; el pago se registra en el suyo.
+  const open = (kind, plan = {}, payMonth = report.month) => runForm(async () => setForm({ kind, plan, payMonth }));
   const close = () => setForm(null);
   const send = (path, method, body) => runForm(async () => {
     await api(path, { method, body });
@@ -113,8 +117,8 @@ export default function Recurring({ month }) {
         <Modal title={form.kind === 'pay' ? `Pago de ${form.plan.name}` : form.plan._id ? 'Editar recurrente' : 'Nuevo recurrente'} onClose={close}>
           {formError}
           {form.kind === 'pay'
-            ? <PayForm plan={form.plan} month={month} accounts={accounts} onCancel={close} onSave={(body) => send(`/recurring/${form.plan._id}/pay`, 'POST', body)} />
-            : <PlanForm plan={form.plan} month={month} accounts={accounts} categories={categories} onCancel={close}
+            ? <PayForm plan={form.plan} month={form.payMonth} accounts={accounts} onCancel={close} onSave={(body) => send(`/recurring/${form.plan._id}/pay`, 'POST', body)} />
+            : <PlanForm plan={form.plan} month={period ? todayDate().slice(0, 7) : month} accounts={accounts} categories={categories} onCancel={close}
                 onSave={(body) => send(form.plan._id ? `/recurring/${form.plan._id}` : '/recurring', form.plan._id ? 'PATCH' : 'POST', body)} />}
         </Modal>
       )}
@@ -122,8 +126,8 @@ export default function Recurring({ month }) {
 
       {report.totals.map((t) => (
         <section className="tiles" key={t.currency} aria-label={`Totales recurrentes en ${t.currency}`}>
-          <Stat tone="primary" icon="rotate" label={`Recurrente del mes · ${t.currency}`} value={money(t.expected, t.currency)}>
-            <small>{t.count} en {month}, según su monto habitual</small>
+          <Stat tone="primary" icon="rotate" label={`Recurrente ${scope} · ${t.currency}`} value={money(t.expected, t.currency)}>
+            <small>{t.count} {t.count === 1 ? 'cobro' : 'cobros'} {period ? 'en el periodo' : `en ${month}`}, según el monto habitual</small>
           </Stat>
           <Stat tone="success" icon="circle-check" label={`Pagado · ${t.currency}`} value={money(t.paid, t.currency)}>
             <small>{t.paidCount} de {t.count} pagados</small>
@@ -136,22 +140,22 @@ export default function Recurring({ month }) {
       ))}
 
       <section className="card">
-        <h2>Recurrentes de {month}</h2>
-        {!report.items.length ? <p className="muted">No hay recurrentes este mes. Créalos aquí o marca un gasto como recurrente en Movimientos.</p> : (
+        <h2>Recurrentes {period ? `del ${span}` : `de ${month}`}</h2>
+        {!report.items.length ? <p className="muted">No hay recurrentes en este {period ? 'periodo' : 'mes'}. Créalos aquí o marca un gasto como recurrente en Movimientos.</p> : (
           <div className="scroll"><table className="cards movements">
-            <thead><tr><th>Día</th><th>Estado</th><th>Nombre</th><th>Categoría</th><th>Habitual</th><th className="num">Pagado</th><th className="actions-head">Acciones</th></tr></thead>
+            <thead><tr><th>{period ? 'Cobro' : 'Día'}</th><th>Estado</th><th>Nombre</th><th>Categoría</th><th>Habitual</th><th className="num">Pagado</th><th className="actions-head">Acciones</th></tr></thead>
             <tbody>{report.items.map((item) => {
               const plan = plans.get(item.id);
               return (
-                <tr key={item.id}>
-                  <td className="c-date">Día {plan.day}</td>
-                  <td className="c-type"><span className={`badge ${item.status}`}>{STATUS[item.status]}</span></td>
+                <tr key={`${item.id}-${item.due || ''}`}>
+                  <td className="c-date">{item.due ? dayMonth(item.due) : `Día ${plan.day}`}</td>
+                  <td className="c-type"><span className={`badge ${item.status}`}>{item.paidBefore ? 'Pagado antes' : STATUS[item.status]}</span></td>
                   <td className="c-detail">{plan.name}</td>
                   <td className="c-category">{categoryNames.get(plan.categoryId)?.name || '—'}</td>
                   <td className="c-account">Habitual {money(plan.amount, plan.currency)}</td>
                   <td className="num c-amount">{item.status === 'paid' ? money(item.paid, plan.currency) : '—'}</td>
                   <td className="c-actions"><div className="row-actions">
-                    {item.status === 'due' && <RowAction icon="money-bill-wave" label="Registrar pago" tone="ok" onClick={() => open('pay', plan)} />}
+                    {item.status === 'due' && <RowAction icon="money-bill-wave" label="Registrar pago" tone="ok" onClick={() => open('pay', plan, item.month)} />}
                     {planActions(plan)}
                   </div></td>
                 </tr>
@@ -160,6 +164,7 @@ export default function Recurring({ month }) {
           </table></div>
         )}
         {report.items.some((i) => i.status === 'review') && <p className="muted">Los pagos «Por revisar» se confirman en Movimientos.</p>}
+        {period && report.items.length > 0 && <p className="muted">Un pago cuenta para el cobro del mes de su fecha: lo que pagues en noviembre no marca como pagado el cobro de diciembre.{report.items.some((i) => i.paidBefore) && ' «Pagado antes» se pagó antes de este periodo y no suma en sus totales.'}</p>}
       </section>
 
       {report.history.length > 0 && (
@@ -189,9 +194,9 @@ export default function Recurring({ month }) {
 
       {inactive.length > 0 && (
         <section className="card">
-          <h2>Fuera de {month}</h2>
+          <h2>{period ? 'Sin cobro en este periodo' : `Fuera de ${month}`}</h2>
           <ul>{inactive.map((p) => (
-            <li key={p._id}><span>{p.name} <small className="muted">{p.startMonth > month ? `empieza en ${p.startMonth}` : `terminó en ${p.endMonth}`}</small></span>
+            <li key={p._id}><span>{p.name} <small className="muted">{p.startMonth > report.month ? `empieza en ${p.startMonth}` : p.endMonth && p.endMonth < report.month ? `terminó en ${p.endMonth}` : `se cobra el día ${p.day}`}</small></span>
               <span className="row-actions">{planActions(p)}</span></li>
           ))}</ul>
         </section>

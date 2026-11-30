@@ -1,8 +1,11 @@
-import { byId, money, useData } from '../lib';
+import { byId, dayMonth, money, useData } from '../lib';
 import { Bar, Stat, Status } from '../ui';
+import { PeriodHeader } from './PayPeriod';
 
-export default function Summary({ month, currency }) {
-  const { data, error } = useData([`/analytics?month=${month}&currency=${currency}`, '/categories']);
+export default function Summary({ month, currency, period, goTo }) {
+  const range = period ? `period=${period.id}` : `month=${month}`;
+  const { data, error } = useData([`/analytics?${range}&currency=${currency}`, '/categories']);
+  const unit = period ? 'periodo' : 'mes';
   if (!data) return <Status error={error} />;
   const [report, categories] = data;
   const names = byId(categories);
@@ -14,9 +17,15 @@ export default function Summary({ month, currency }) {
 
   return (
     <>
+      {period && (
+        <PeriodHeader period={period}>
+          {['due', 'overdue'].includes(period.countdown.phase)
+            && <button type="button" onClick={() => goTo('Presupuestos')}>Confirmar mi pago</button>}
+        </PeriodHeader>
+      )}
       <section className="tiles">
         <Stat tone="primary" icon="receipt" label="Gastos" value={show(report.expense)}>
-          <small>{change === null ? 'Sin datos del mes anterior' : `${change > 0 ? '+' : ''}${change}% frente al mes anterior`}</small>
+          <small>{change === null ? `Sin datos del ${unit} anterior` : `${change > 0 ? '+' : ''}${change}% frente al ${unit} anterior`}</small>
         </Stat>
         <Stat tone="success" icon="arrow-trend-up" label="Ingresos" value={show(report.income)} />
         <Stat tone="info" icon="scale-balanced" label="Balance" value={show(report.income - report.expense)} />
@@ -24,7 +33,7 @@ export default function Summary({ month, currency }) {
 
       <section className="card">
         <h2>Gastos por categoría</h2>
-        {!report.byCategory.length && <p className="muted">No hay gastos confirmados este mes.</p>}
+        {!report.byCategory.length && <p className="muted">No hay gastos confirmados en este {unit}.</p>}
         {report.byCategory.map((c) => (
           <div className="row" key={c.categoryId}>
             <div><b>{names.get(c.categoryId)?.name || 'Sin categoría'}</b>
@@ -35,10 +44,10 @@ export default function Summary({ month, currency }) {
       </section>
 
       <section className="card">
-        <h2>Últimos 6 meses</h2>
+        <h2>{period ? 'Periodos de sueldo' : 'Últimos 6 meses'}</h2>
         {report.trend.map((t) => (
           <div className="row" key={t.month}>
-            <div><b>{t.month}</b><span>Gastos {show(t.expense)} · Ingresos {show(t.income)}</span></div>
+            <div><b>{t.until ? `${dayMonth(t.month)} – ${dayMonth(t.until)}` : t.month}</b><span>Gastos {show(t.expense)} · Ingresos {show(t.income)}</span></div>
             <Bar value={t.expense} max={trendMax} />
             <Bar value={t.income} max={trendMax} level="income" />
           </div>

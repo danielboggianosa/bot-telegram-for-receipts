@@ -1,6 +1,6 @@
-const { lastMonths, addMonths } = require('./dates');
+const { lastMonths } = require('./dates');
 const { budgetCycle, dayOfMonth, covers, cycleStartOf } = require('./cycle');
-const { isActiveIn } = require('./recurring');
+const { recurringCharges, periodCharges } = require('./recurring');
 
 // Solo los movimientos confirmados afectan saldos, presupuestos y análisis.
 const confirmed = (list) => list.filter((t) => t.status === 'confirmed');
@@ -69,13 +69,45 @@ function budgetLevel(spent, limit) {
     return spent >= limit * 0.8 ? 'warning' : 'ok';
 }
 
-// Cobros de recurrentes dentro del periodo: uno por cada fecha de cobro vigente que caiga en él.
-function recurringCharges(plans, { start, end }) {
-    const months = [...new Set([start.slice(0, 7), end.slice(0, 7)])];
-    return plans.flatMap((plan) => months
-        .filter((m) => isActiveIn(plan, m))
-        .map((m) => ({ plan, date: dayOfMonth(m, plan.day || 1) }))
-        .filter(({ date }) => date >= start && date <= end));
+const lineKey = (categoryId, currency) => `${key(categoryId)}|${currency}`;
+const inWindow = (date, { start, end }) => date >= start && date <= end;
+const planIdsOf = (charges) => charges.map((c) => String(c.plan._id));
+
+// Completa una línea con sus cobros recurrentes y lo gastado. `expenses` ya viene filtrado por fechas y moneda.
+function settleLine(line, charges, expenses) {
+    const recurring = charges.reduce((total, c) => total + c.plan.amount, 0);
+    const planIds = planIdsOf(charges);
+    // Sin categoría solo cuentan los pagos de sus recurrentes, no cualquier gasto sin clasificar.
+    const spent = sum(line.categoryId
+        ? byCategoryParts(expenses).filter((t) => key(t.categoryId) === line.categoryId)
+        : expenses.filter((t) => !t.categoryId && !t.splits?.length && planIds.includes(key(t.recurringId))));
+
+    const limit = line.base + recurring;
+    let level = budgetLevel(spent, limit);
+    // Pagar exactamente un recurrente es lo esperado: sin presupuesto propio no se advierte.
+    if (!line.id && level === 'warning') level = 'ok';
+    return { ...line, recurring, recurringNames: charges.map((c) => c.plan.name), limit, spent, remaining: limit - spent, level };
+}
+
+const recurringLine = (categoryId, currency) => ({ id: null, categoryId: key(categoryId), currency, base: 0, cycle: null, charges: [] });
+
+// Avance de un periodo de sueldo (ver period.js): sus presupuestos más los recurrentes que se cobran en él.
+// Lo que ya se pagó antes de empezar el periodo no se vuelve a proyectar.
+function periodProgress(view, transactions, plans = []) {
+    const expenses = confirmed(transactions)
+        .filter((t) => t.type === 'expense' && inWindow(t.date, { start: view.start, end: view.countEnd }));
+    const lines = new Map(view.budgets.map((b) => [lineKey(b.categoryId, b.currency), {
+        id: String(b._id), categoryId: key(b.categoryId), currency: b.currency, base: b.amount, once: Boolean(b.once),
+        cycle: { start: view.start, end: view.end }, charges: [],
+    }]));
+    for (const charge of periodCharges(plans, transactions, view).filter((c) => !c.paidBefore)) {
+        const { categoryId, currency } = charge.plan;
+        const id = lineKey(categoryId, currency);
+        if (!lines.has(id)) lines.set(id, recurringLine(categoryId, currency));
+        lines.get(id).charges.push(charge);
+    }
+    return [...lines.values()].map(({ charges, ...line }) =>
+        settleLine(line, charges, expenses.filter((t) => t.currency === line.currency)));
 }
 
 // Lo proyectado de cada categoría y moneda es su presupuesto vigente más los recurrentes de su ciclo.
@@ -84,8 +116,6 @@ function recurringCharges(plans, { start, end }) {
 function budgetProgress(budgets, transactions, month, plans = [], reference = null) {
     const allExpenses = confirmed(transactions).filter((t) => t.type === 'expense');
     const calendar = { start: `${month}-01`, end: dayOfMonth(month, 31) };
-    const lineKey = (categoryId, currency) => `${key(categoryId)}|${currency}`;
-    const inWindow = (date, { start, end }) => date >= start && date <= end;
     const ownBudgets = (id) => budgets.filter((b) => lineKey(b.categoryId, b.currency) === id);
 
     const lines = new Map();
@@ -115,9 +145,7 @@ function budgetProgress(budgets, transactions, month, plans = [], reference = nu
     for (const { plan, date } of recurringCharges(plans, calendar)) {
         const id = lineKey(plan.categoryId, plan.currency);
         if (!goesApart(id, date)) continue;
-        if (!apart.has(id)) {
-            apart.set(id, { id: null, categoryId: key(plan.categoryId), currency: plan.currency, base: 0, cycle: null, charges: [] });
-        }
+        if (!apart.has(id)) apart.set(id, recurringLine(plan.categoryId, plan.currency));
         apart.get(id).charges.push({ plan, date });
     }
 
@@ -125,8 +153,7 @@ function budgetProgress(budgets, transactions, month, plans = [], reference = nu
         const window = line.cycle || calendar;
         const charges = own || recurringCharges(
             plans.filter((p) => lineKey(p.categoryId, p.currency) === id), window);
-        const recurring = charges.reduce((total, c) => total + c.plan.amount, 0);
-        const planIds = charges.map((c) => String(c.plan._id));
+        const planIds = planIdsOf(charges);
         let expenses = allExpenses.filter((t) => t.currency === line.currency && inWindow(t.date, window));
 
         // La categoría comparte el mes con un presupuesto: la línea aparte solo cuenta pagos de sus recurrentes.
@@ -135,19 +162,7 @@ function budgetProgress(budgets, transactions, month, plans = [], reference = nu
         if (sharesMonth) {
             expenses = expenses.filter((t) => planIds.includes(key(t.recurringId)) && goesApart(id, t.date));
         }
-        // Sin categoría solo cuentan los pagos de sus recurrentes, no cualquier gasto sin clasificar.
-        const spent = sum(line.categoryId
-            ? byCategoryParts(expenses).filter((t) => key(t.categoryId) === line.categoryId)
-            : expenses.filter((t) => !t.categoryId && !t.splits?.length && planIds.includes(key(t.recurringId))));
-
-        const limit = line.base + recurring;
-        let level = budgetLevel(spent, limit);
-        // Pagar exactamente un recurrente es lo esperado: sin presupuesto propio no se advierte.
-        if (!line.id && level === 'warning') level = 'ok';
-        return {
-            ...line, outsideCycle: Boolean(sharesMonth), recurring, recurringNames: charges.map((c) => c.plan.name),
-            limit, spent, remaining: limit - spent, level,
-        };
+        return settleLine({ ...line, outsideCycle: Boolean(sharesMonth) }, charges, expenses);
     });
 }
 
@@ -177,30 +192,36 @@ function recurringExpenses(expenses) {
     });
 }
 
+const monthWindows = (month) => lastMonths(month, 6).map((m) => ({ key: m, start: `${m}-01`, end: `${m}-31` }));
+
 // Cada moneda se analiza por separado; nunca se suman PEN con USD.
-function analyze(transactions, month, currency) {
+// `windows` va de la más antigua a la analizada: meses o, si se indican, periodos de sueldo.
+function analyze(transactions, month, currency, windows = monthWindows(month)) {
     const all = confirmed(transactions).filter((t) => t.currency === currency);
-    const inMonth = (m, type) => all.filter((t) => t.type === type && t.date.startsWith(m));
-    const expenses = inMonth(month, 'expense');
-    const previous = inMonth(addMonths(month, -1), 'expense');
+    const within = (range, type) => (range ? all.filter((t) => t.type === type && inWindow(t.date, range)) : []);
+    const expenses = within(windows.at(-1), 'expense');
+    const previous = within(windows.at(-2), 'expense');
     const previousByCategory = new Map(groupTotals(byCategoryParts(previous), (t) => key(t.categoryId)).map((g) => [g.key, g.total]));
-    const window = lastMonths(month, 6);
+    // La detección de recurrentes busca patrones por mes calendario.
+    const months = lastMonths(month, 6);
 
     return {
         month,
         currency,
         expense: sum(expenses),
-        income: sum(inMonth(month, 'income')),
+        income: sum(within(windows.at(-1), 'income')),
         previousExpense: sum(previous),
         byCategory: groupTotals(byCategoryParts(expenses), (t) => key(t.categoryId)).map((g) => ({
             categoryId: g.key, total: g.total, count: g.count, previous: previousByCategory.get(g.key) || 0,
         })),
-        trend: window.map((m) => ({ month: m, expense: sum(inMonth(m, 'expense')), income: sum(inMonth(m, 'income')) })),
+        trend: windows.map((w) => ({
+            month: w.key, until: w.until || null, expense: sum(within(w, 'expense')), income: sum(within(w, 'income')),
+        })),
         topMerchants: groupTotals(expenses.filter(merchantKey), merchantKey).slice(0, 8).map((g) => ({
             merchant: expenses.find((t) => merchantKey(t) === g.key).merchant.trim(), total: g.total, count: g.count,
         })),
-        recurring: recurringExpenses(all.filter((t) => t.type === 'expense' && window.includes(t.date.slice(0, 7)))),
+        recurring: recurringExpenses(all.filter((t) => t.type === 'expense' && months.includes(t.date.slice(0, 7)))),
     };
 }
 
-module.exports = { accountBalances, accountStatement, creditStatus, budgetProgress, budgetLevel, analyze };
+module.exports = { accountBalances, accountStatement, creditStatus, budgetProgress, periodProgress, budgetLevel, analyze };
