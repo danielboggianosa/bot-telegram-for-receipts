@@ -1,14 +1,15 @@
 import { useState } from 'react';
-import { apiBlob, count, useData } from '../lib';
+import { api, apiBlob, count, useData } from '../lib';
 import Import from './Import';
 import { Icon, Status, useAction } from '../ui';
 
 const todayName = () => new Intl.DateTimeFormat('en-CA').format(new Date());
 
+const download = (href, filename) => Object.assign(document.createElement('a'), { href, download: filename }).click();
+
 function save(blob, filename) {
   const url = URL.createObjectURL(blob);
-  const link = Object.assign(document.createElement('a'), { href: url, download: filename });
-  link.click();
+  download(url, filename);
   // El navegador necesita un momento para iniciar la descarga antes de liberar el archivo.
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
@@ -21,21 +22,31 @@ export default function Data({ goTo }) {
   if (!data) return <Status error={error} />;
   const [summary] = data;
 
-  const download = (kind) => run(async () => {
+  const exportData = (kind) => run(async () => {
     setBusy(kind);
     setNotice('');
     try {
       const full = kind === 'full';
-      const blob = await apiBlob(`/export${full ? '' : '?images=0'}`);
-      const filename = `mis-finanzas-${todayName()}-${full ? 'completo' : 'sin-imagenes'}.zip`;
-      save(blob, filename);
-      setNotice(`Archivo generado: ${filename} (${(blob.size / 1024 / 1024).toFixed(2)} MB).${full ? ' Revisa manifest.json para confirmar que no falte ninguna imagen.' : ''}`);
+      const query = full ? '' : '?images=0';
+      let filename = `mis-finanzas-${todayName()}-${full ? 'completo' : 'sin-imagenes'}.zip`;
+      let size;
+      if (summary.cloud) {
+        // El ZIP se prepara en el almacenamiento y se descarga con un enlace temporal.
+        const link = await api(`/export/link${query}`, { method: 'POST' });
+        ({ filename, size } = link);
+        download(link.url, filename);
+      } else {
+        const blob = await apiBlob(`/export${query}`);
+        size = blob.size;
+        save(blob, filename);
+      }
+      setNotice(`Archivo generado: ${filename} (${(size / 1024 / 1024).toFixed(2)} MB).${full ? ' Revisa manifest.json para confirmar que no falte ninguna imagen.' : ''}`);
     } finally {
       setBusy('');
     }
   });
   const button = (kind, icon, label) => (
-    <button type="button" disabled={Boolean(busy)} onClick={() => download(kind)}>
+    <button type="button" disabled={Boolean(busy)} onClick={() => exportData(kind)}>
       <Icon name={busy === kind ? 'spinner fa-spin' : icon} /> {busy === kind ? 'Preparando…' : label}
     </button>
   );
@@ -56,7 +67,7 @@ export default function Data({ goTo }) {
         </div>
         <p role="status">{notice}</p>
       </section>
-      <Import onImported={reload} />
+      <Import cloud={summary.cloud} onImported={reload} />
       <section className="card">
         <h2>Qué contiene el ZIP</h2>
         <ul>

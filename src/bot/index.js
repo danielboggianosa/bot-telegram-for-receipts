@@ -6,6 +6,7 @@ const { normalizeReceipt } = require('../domain/receipt');
 const { formatMoney } = require('../domain/money');
 const { today } = require('../domain/dates');
 const { ValidationError } = require('../domain/validation');
+const { errorText } = require('../domain/redact');
 const { readReceipt } = require('../services/vision');
 const { saveImage } = require('../services/storage');
 const { saveReceipt, findDuplicate, transactionFromReceipt } = require('../services/receipts');
@@ -93,7 +94,7 @@ async function handlePhoto(ctx) {
         await budgetAlert(ctx, transaction);
         if (!transaction.accountId) await askAccount(ctx, transaction);
     } catch (error) {
-        console.error(error);
+        console.error(errorText(error));
         await ctx.reply('Ha ocurrido un error inesperado, por favor vuelve a intentar');
     }
 }
@@ -112,7 +113,7 @@ function registerActions(bot) {
             await ctx.answerCbQuery();
             await handler(ctx, ...ctx.match.slice(1));
         } catch (error) {
-            if (!(error instanceof ValidationError)) console.error(error);
+            if (!(error instanceof ValidationError)) console.error(errorText(error));
             await ctx.reply(error instanceof ValidationError ? error.message : 'No se pudo completar la acción.');
         }
     });
@@ -183,7 +184,7 @@ function createBot() {
     bot.start((ctx) => ctx.reply('Envíame la foto de un comprobante para registrar el gasto.'));
     bot.on('photo', handlePhoto);
     registerActions(bot);
-    bot.catch((error) => console.error(error));
+    bot.catch((error) => console.error(errorText(error)));
     return bot;
 }
 

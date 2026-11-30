@@ -1,0 +1,12 @@
+# Nunca se suben claves, respaldos ni archivos locales.
+.env
+.env.*
+.git
+node_modules
+web/node_modules
+web/dist
+backups
+*.zip
+.temp
+.vscode
+test

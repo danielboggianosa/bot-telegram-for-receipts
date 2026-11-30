@@ -84,6 +84,26 @@ const PayPeriod = mongoose.model('PayPeriod', new Schema({
     }],
 }, { timestamps: true }));
 
+// Estado compartido entre instancias del servidor. No forma parte de los respaldos.
+const Lock = mongoose.model('Lock', new Schema({
+    _id: String,
+    owner: String,
+    expiresAt: Date,
+}, { versionKey: false }));
+
+// Intentos fallidos de acceso por dirección IP; se borran solos al vencer.
+const AuthFailure = mongoose.model('AuthFailure', new Schema({
+    _id: String,
+    count: Number,
+    expiresAt: { type: Date, expires: 0 },
+}, { versionKey: false }));
+
+// Mensajes de Telegram ya recibidos, para no procesar dos veces un reintento.
+const TelegramUpdate = mongoose.model('TelegramUpdate', new Schema({
+    _id: Number,
+    createdAt: { type: Date, default: Date.now, expires: 3 * 24 * 60 * 60 },
+}, { versionKey: false }));
+
 const text = (...names) => Object.fromEntries(names.map((n) => [n, String]));
 const decimal = (...names) => Object.fromEntries(names.map((n) => [n, Schema.Types.Decimal128]));
 
@@ -150,4 +170,4 @@ async function seedCategories() {
         .flatMap(([kind, names]) => names.map((name) => ({ name, kind }))));
 }
 
-module.exports = { migrate, PayPeriod, Recurring, DEFAULT_CATEGORIES, Account, Category, Transaction, Budget, Receipt, AiUsage, seedCategories };
+module.exports = { Lock, AuthFailure, TelegramUpdate, migrate, PayPeriod, Recurring, DEFAULT_CATEGORIES, Account, Category, Transaction, Budget, Receipt, AiUsage, seedCategories };

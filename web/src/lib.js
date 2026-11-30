@@ -24,6 +24,17 @@ export async function apiUpload(path, file) {
   return data;
 }
 
+// Sube un archivo grande directamente al almacenamiento con un enlace temporal.
+export async function putFile(url, file) {
+  let response;
+  try {
+    response = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/zip' }, body: file });
+  } catch {
+    throw new Error('No se pudo subir el archivo al almacenamiento. Revisa tu conexión y la configuración CORS del bucket.');
+  }
+  if (!response.ok) throw new Error(`El almacenamiento rechazó el archivo (${response.status})`);
+}
+
 export const count = (value) => value.toLocaleString('es-PE');
 
 export async function api(path, { method = 'GET', body } = {}) {
