@@ -1,10 +1,10 @@
 const net = require('net');
 const { setTimeout: sleep } = require('timers/promises');
-const mongoose = require('mongoose');
 const { config } = require('./config');
-const { seedCategories, migrate } = require('./models');
+const { connectDatabase } = require('./db');
+const { redact } = require('./domain/redact');
 const { createApp } = require('./api');
-const { createBot } = require('./bot');
+const { createBot, publishCommands } = require('./bot');
 
 // Node da 500 ms a cada dirección; con redes lentas y sin IPv6 (Docker) Telegram falla con ETIMEDOUT.
 net.setDefaultAutoSelectFamilyAttemptTimeout(5000);
@@ -27,10 +27,17 @@ async function runBot() {
     while (!stopping) {
         try {
             bot = createBot();
+            // Al consultar, Telegraf borra el webhook: no se debe quitar el bot a la instalación en la nube.
+            const { url } = await bot.telegram.getWebhookInfo();
+            if (url) {
+                return console.warn(`El bot usa un webhook (${new URL(url).host}): aquí no se inicia. `
+                    + 'Para volver a usarlo en esta instalación, ejecuta: node src/scripts/webhook.js delete');
+            }
+            await publishCommands(bot.telegram).catch((error) => console.warn('No se pudo publicar el menú:', redact(error.message)));
             await bot.launch(() => console.log('Bot started'));
         } catch (error) {
             // Solo el mensaje: el objeto completo puede incluir datos de la petición.
-            const message = String(error.message).replace(/bot\d+:[\w-]+/g, 'bot[TOKEN]');
+            const message = redact(error.message);
             console.error(`El bot se detuvo (${error.code || 'error'}): ${message}. Reintento en 15 s.`);
             await sleep(15_000);
         }
@@ -38,14 +45,13 @@ async function runBot() {
 }
 
 async function main() {
-    await mongoose.connect(config.mongoUri);
-    await migrate();
-    await seedCategories();
+    await connectDatabase(config.mongoUri);
     console.log('Connected to MongoDB');
 
     createApp(config).listen(config.port, () => console.log(`Panel en el puerto ${config.port}`));
     if (!config.panelToken) console.warn('PANEL_TOKEN vacío: la API rechazará todas las peticiones.');
 
+    if (config.botMode === 'off') return console.warn('BOT_MODE=off: el bot no se inicia en esta instalación.');
     if (!config.botToken) return console.warn('BOT_TOKEN vacío: el bot no se inicia.');
     if (!config.allowedTelegramIds.length) {
         console.warn('ALLOWED_TELEGRAM_IDS vacío: nadie puede usar el bot. Envía /start para ver tu ID.');

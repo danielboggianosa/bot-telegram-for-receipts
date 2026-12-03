@@ -1,19 +1,16 @@
 const path = require('path');
-const fs = require('fs');
-const os = require('os');
-const { pipeline } = require('stream/promises');
-const { Transform } = require('stream');
-const { timingSafeEqual, createHash } = require('crypto');
 const express = require('express');
 const { Account, Category, Transaction, Budget, Receipt, AiUsage, Recurring, PayPeriod } = require('../models');
 const { periodRoutes } = require('./periods');
+const { panelAuth } = require('./auth');
+const { transferRoutes } = require('./transfer');
+const { BackupError } = require('../services/restore');
+const { telegramWebhook } = require('./telegram');
+const { withLock, BusyError } = require('../services/locks');
 const { loadViews } = require('../services/periods');
 const { recurringReport, periodRecurring } = require('../domain/recurring');
 const { sumUsage, usageReport } = require('../domain/usage');
 const { readImage } = require('../services/storage');
-const { writeBackup } = require('../services/backup');
-const { restoreBackup, previewBackup, BackupError } = require('../services/restore');
-const { uploadImage } = require('../services/storage');
 const { accountBalances, accountStatement, creditStatus, budgetProgress, analyze } = require('../domain/finance');
 const { CURRENCIES } = require('../domain/money');
 const { isMonth, isDate, today, addMonths } = require('../domain/dates');
@@ -22,51 +19,18 @@ const { ValidationError, check } = require('../domain/validation');
 const { createTransaction, updateTransaction, FIELDS } = require('../services/transactions');
 const { importExistingReceipts } = require('../services/receipts');
 
-const hash = (value) => createHash('sha256').update(value).digest();
 const pick = (body, fields) => Object.fromEntries(Object.entries(body || {}).filter(([k]) => fields.includes(k)));
 const found = (res, doc) => (doc ? res.json(doc) : res.status(404).json({ error: 'No encontrado' }));
 
-const MAX_UPLOAD = 500 * 1024 * 1024;
-
-// Guarda el ZIP recibido en un archivo temporal, usa `handler` y siempre lo borra.
-async function withUpload(req, handler) {
-    check(req.is('application/zip'), 'Envía un archivo .zip');
-    const folder = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'import-'));
-    const file = path.join(folder, 'respaldo.zip');
-    let size = 0;
-    const limit = new Transform({
-        transform(chunk, encoding, done) {
-            size += chunk.length;
-            done(size > MAX_UPLOAD ? new BackupError('El archivo supera los 500 MB') : null, chunk);
-        },
-    });
-    try {
-        await pipeline(req, limit, fs.createWriteStream(file));
-        return await handler(file);
-    } finally {
-        await fs.promises.rm(folder, { recursive: true, force: true });
-    }
-}
-
-// Copia de los datos (sin imágenes) previa a un reemplazo.
-async function saveSafetyCopy(directory) {
-    await fs.promises.mkdir(directory, { recursive: true });
-    const name = `antes-de-importar-${new Date().toISOString().replace(/[:.]/g, '-')}.zip`;
-    await writeBackup(fs.createWriteStream(path.join(directory, name), { mode: 0o600 }), { readImage: null });
-    return name;
-}
-
-function createApp({ panelToken, timezone, backupDir = 'backups' }) {
-    let importing = false;
+function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false, webhook = null }) {
     const app = express();
     app.use(express.json({ limit: '100kb' }));
 
+    // Va antes del panel: Telegram se identifica con su propio secreto, no con la clave.
+    if (webhook) app.use('/api/telegram/webhook', telegramWebhook(webhook));
+
     const api = express.Router();
-    api.use((req, res, next) => {
-        const token = (req.get('authorization') || '').replace(/^Bearer /, '');
-        if (panelToken && timingSafeEqual(hash(token), hash(panelToken))) return next();
-        res.status(401).json({ error: 'Clave incorrecta' });
-    });
+    api.use(panelAuth({ panelToken, cloud }));
 
     const monthOf = (req) => {
         const month = req.query.month || today(timezone).slice(0, 7);
@@ -167,13 +131,8 @@ function createApp({ panelToken, timezone, backupDir = 'backups' }) {
     api.patch('/transactions/:id', async (req, res) => found(res, await updateTransaction(req.params.id, req.body || {})));
     api.delete('/transactions/:id', async (req, res) => found(res, await Transaction.findByIdAndDelete(req.params.id)));
 
-    // Las escrituras van en fila para que dos peticiones no creen periodos cruzados.
-    let budgetQueue = Promise.resolve();
-    const inTurn = (task) => {
-        const result = budgetQueue.then(task);
-        budgetQueue = result.catch(() => {});
-        return result;
-    };
+    // Las escrituras van de una en una, también entre instancias, para que no se creen periodos cruzados.
+    const inTurn = (task) => withLock('budgets', task);
     periodRoutes(api, { timezone, inTurn });
     // Periodo de sueldo pedido con ?period=, o null si se consulta por mes.
     const periodOf = async (req) => {
@@ -270,32 +229,7 @@ function createApp({ panelToken, timezone, backupDir = 'backups' }) {
         res.send(image);
     });
 
-    // Exportación
-    api.get('/export', async (req, res) => {
-        const withImages = req.query.images !== '0';
-        const suffix = withImages ? 'completo' : 'sin-imagenes';
-        res.set({
-            'Content-Type': 'application/zip',
-            'Content-Disposition': `attachment; filename="mis-finanzas-${today(timezone)}-${suffix}.zip"`,
-            'Cache-Control': 'private, no-store',
-        });
-        try {
-            await writeBackup(res, { readImage: withImages ? readImage : null });
-        } catch (error) {
-            console.error('Falló la exportación:', error.message);
-            // Si ya se envió parte del ZIP, se corta la conexión para que no parezca completo.
-            if (res.headersSent) return res.destroy();
-            res.removeHeader('Content-Disposition');
-            res.status(500).json({ error: 'No se pudo generar la exportación' });
-        }
-    });
-    api.get('/export/summary', async (req, res) => {
-        const [accounts, transactions, categories, budgets, receipts, images] = await Promise.all([
-            Account.countDocuments(), Transaction.countDocuments(), Category.countDocuments(), Budget.countDocuments(),
-            Receipt.countDocuments(), Receipt.countDocuments({ image_key: { $nin: [null, ''] } }),
-        ]);
-        res.json({ accounts, transactions, categories, budgets, receipts, images });
-    });
+    transferRoutes(api, { timezone, backupDir, cloud });
 
     // Recurrentes
     const recurringData = async (body) => {
@@ -337,43 +271,21 @@ function createApp({ panelToken, timezone, backupDir = 'backups' }) {
         if (plan) await Transaction.updateMany({ recurringId: plan._id }, { recurringId: null });
         found(res, plan);
     });
-    const paying = new Set();
     api.post('/recurring/:id/pay', async (req, res) => {
         const plan = await Recurring.findById(req.params.id).lean();
         if (!plan) return found(res, null);
         const date = String(req.body?.date || '');
         check(isDate(date), 'Fecha no válida');
-        const lock = `${plan._id}:${date.slice(0, 7)}`;
         // Evita registrar dos veces el mismo mes, también ante un doble clic.
-        if (paying.has(lock)) return res.status(409).json({ error: 'Ese pago ya se está registrando' });
-        paying.add(lock);
-        try {
+        return withLock(`pay:${plan._id}:${date.slice(0, 7)}`, async () => {
             if (await Transaction.exists({ recurringId: plan._id, date: { $regex: `^${date.slice(0, 7)}` } })) {
                 return res.status(409).json({ error: 'Ese mes ya tiene un pago registrado o por revisar' });
             }
-            res.status(201).json(await createTransaction({
+            return res.status(201).json(await createTransaction({
                 type: 'expense', date, amount: req.body.amount, currency: plan.currency,
                 accountId: req.body.accountId || null, categoryId: plan.categoryId, merchant: plan.name, recurringId: plan._id,
             }));
-        } finally {
-            paying.delete(lock);
-        }
-    });
-
-    // Importación
-    api.post('/import/preview', async (req, res) => res.json(await withUpload(req, previewBackup)));
-    api.post('/import', async (req, res) => {
-        if (importing) return res.status(409).json({ error: 'Ya hay una importación en curso' });
-        importing = true;
-        try {
-            res.json(await withUpload(req, (file) => restoreBackup(file, {
-                replace: req.query.confirm === 'REEMPLAZAR',
-                uploadImage: req.query.images === '1' ? uploadImage : undefined,
-                beforeReplace: () => saveSafetyCopy(backupDir),
-            })));
-        } finally {
-            importing = false;
-        }
+        }, { waitMs: 0, busy: 'Ese pago ya se está registrando' });
     });
 
     // Consumo de tokens
@@ -398,6 +310,7 @@ function createApp({ panelToken, timezone, backupDir = 'backups' }) {
         }
         if (error.code === 11000) return res.status(409).json({ error: 'Ya existe un registro igual' });
         if (error.type === 'entity.parse.failed') return res.status(400).json({ error: 'JSON no válido' });
+        if (error instanceof BusyError) return res.status(409).json({ error: error.message });
         console.error(error);
         res.status(500).json({ error: 'Error interno' });
     });

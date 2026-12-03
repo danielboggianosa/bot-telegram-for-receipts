@@ -5,3 +5,5 @@ node_modules
 web/dist
 backups
 *.zip
+.vercel
+.env*

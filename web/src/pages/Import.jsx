@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { apiUpload, count } from '../lib';
+import { api, apiUpload, count, putFile } from '../lib';
 import { Icon, useAction } from '../ui';
 
 const WORD = 'REEMPLAZAR';
 
-export default function Import({ onImported }) {
+export default function Import({ cloud, onImported }) {
+  // En la nube: clave del archivo ya subido al almacenamiento.
+  const [storedKey, setStoredKey] = useState(null);
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
   const [images, setImages] = useState(true);
@@ -27,11 +29,20 @@ export default function Import({ onImported }) {
     setResult(null);
     setConfirm('');
   };
-  const review = () => work(async () => setPreview(await apiUpload('/import/preview', file)));
+  const review = () => work(async () => {
+    if (!cloud) return setPreview(await apiUpload('/import/preview', file));
+    const { key, url } = await api('/import/upload', { method: 'POST' });
+    await putFile(url, file);
+    const result = await api('/import/stored/preview', { method: 'POST', body: { key } });
+    setStoredKey(key);
+    return setPreview(result);
+  });
   const apply = () => work(async () => {
     const query = new URLSearchParams({ images: images && preview.includedImages ? '1' : '0' });
     if (!preview.destinationEmpty) query.set('confirm', confirm);
-    setResult(await apiUpload(`/import?${query}`, file));
+    setResult(cloud
+      ? await api(`/import/stored?${query}`, { method: 'POST', body: { key: storedKey } })
+      : await apiUpload(`/import?${query}`, file));
     setPreview(null);
     setConfirm('');
     onImported();

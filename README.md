@@ -65,3 +65,7 @@ La restauración rechaza una base con datos. Para otra aplicación, usa los arch
 ## Pruebas
 
     docker run --rm -v "$PWD":/app -w /app node:26-alpine npm test
+
+## Despliegue en la nube
+
+Para usar Vercel, MongoDB Atlas y el bot con webhook, sigue [DESPLIEGUE-VERCEL.md](DESPLIEGUE-VERCEL.md).

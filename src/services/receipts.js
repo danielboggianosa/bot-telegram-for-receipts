@@ -11,16 +11,17 @@ async function findDuplicate(receipt) {
     return Receipt.findOne({ 'invoice.number': number, 'store.name': receipt.store?.name || '' }).lean();
 }
 
-async function transactionFromReceipt(receipt, { fallbackDate, createdBy = null, forcePending = false }) {
-    const amount = receiptTotalCents(receipt);
+// `overrides` trae lo que el usuario escribió junto a la foto: manda sobre lo leído en la imagen.
+async function transactionFromReceipt(receipt, { fallbackDate, createdBy = null, forcePending = false, overrides = {} }) {
+    const amount = overrides.amount || receiptTotalCents(receipt);
     if (amount <= 0) return null;
-    const currency = normalizeCurrency(receipt.payment?.currency);
+    const currency = overrides.currency || normalizeCurrency(receipt.payment?.currency);
     const [accounts, categories] = await Promise.all([Account.find().lean(), Category.find({ kind: 'expense' }).lean()]);
     const wanted = String(receipt.category || '').toLowerCase();
     const category = categories.find((c) => c.name.toLowerCase() === wanted)
         || categories.find((c) => c.name === 'Otros');
 
-    const date = receiptDate(receipt, fallbackDate);
+    const date = overrides.date || receiptDate(receipt, fallbackDate);
     const merchant = String(receipt.store?.name || '').slice(0, 200);
     const [plans, monthExpenses] = await Promise.all([
         Recurring.find().lean(), Transaction.find({ date: { $regex: `^${date.slice(0, 7)}` } }).lean(),
@@ -35,10 +36,13 @@ async function transactionFromReceipt(receipt, { fallbackDate, createdBy = null,
         date,
         amount,
         currency,
-        accountId: matchAccount(accounts, receipt.payment, currency)?._id || null,
-        // Un pago recurrente usa la categoría del recurrente, donde está proyectado.
-        categoryId: plan?.categoryId || category?._id || null,
+        // Una cuenta escrita en otra moneda no sirve: se preguntará después.
+        accountId: (overrides.account?.currency === currency ? overrides.account._id : null)
+            || matchAccount(accounts, receipt.payment, currency)?._id || null,
+        // Un pago recurrente usa la categoría del recurrente, donde está proyectado, salvo que el usuario elija otra.
+        categoryId: overrides.category?._id || plan?.categoryId || category?._id || null,
         merchant,
+        note: String(overrides.note || '').slice(0, 500),
         receiptId: receipt.id,
         createdBy,
     });

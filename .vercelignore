@@ -1,0 +1,16 @@
+# Nunca se suben claves, respaldos ni archivos locales.
+.env
+.env.*
+.git
+node_modules
+web/node_modules
+web/dist
+backups
+*.zip
+.temp
+.vscode
+test
+# Docker es solo para la instalación local: si se sube, Vercel lo despliega como contenedor.
+Dockerfile
+docker-compose.yaml
+.dockerignore
