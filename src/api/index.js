@@ -18,6 +18,7 @@ const { periodsOverlap, countdown } = require('../domain/cycle');
 const { ValidationError, check } = require('../domain/validation');
 const { createTransaction, updateTransaction, FIELDS } = require('../services/transactions');
 const { importExistingReceipts } = require('../services/receipts');
+const { loadOverview, reviewItems } = require('../services/overview');
 
 const pick = (body, fields) => Object.fromEntries(Object.entries(body || {}).filter(([k]) => fields.includes(k)));
 const found = (res, doc) => (doc ? res.json(doc) : res.status(404).json({ error: 'No encontrado' }));
@@ -129,7 +130,34 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
             ...pick(req.body, FIELDS), makeRecurring: req.body?.makeRecurring === true,
         })));
     api.patch('/transactions/:id', async (req, res) => found(res, await updateTransaction(req.params.id, req.body || {})));
+    // Cambia la categoría, la cuenta o confirma varios movimientos a la vez. Valida cada uno.
+    api.post('/transactions/batch', async (req, res) => {
+        const ids = req.body?.ids;
+        check(Array.isArray(ids) && ids.length > 0 && ids.length <= 200, 'Elige entre 1 y 200 movimientos');
+        const changes = pick(req.body?.changes, ['categoryId', 'accountId', 'status']);
+        check(Object.keys(changes).length > 0, 'No hay cambios');
+        check(changes.status === undefined || changes.status === 'confirmed', 'Solo se pueden confirmar');
+        if ('categoryId' in changes) changes.splits = [];
+        const failed = [];
+        let updated = 0;
+        for (const id of ids) {
+            try {
+                if (await updateTransaction(String(id), changes)) updated += 1;
+            } catch (error) {
+                if (!(error instanceof ValidationError)) throw error;
+                failed.push({ id, error: error.message });
+            }
+        }
+        res.json({ updated, failed });
+    });
     api.delete('/transactions/:id', async (req, res) => found(res, await Transaction.findByIdAndDelete(req.params.id)));
+
+    api.get('/overview', async (req, res) => {
+        const currency = req.query.currency || 'PEN';
+        check(CURRENCIES.includes(currency), 'Moneda no válida');
+        res.json(await loadOverview(today(timezone), currency));
+    });
+    api.get('/review', async (req, res) => res.json(await reviewItems(today(timezone))));
 
     // Las escrituras van de una en una, también entre instancias, para que no se creen periodos cruzados.
     const inTurn = (task) => withLock('budgets', task);

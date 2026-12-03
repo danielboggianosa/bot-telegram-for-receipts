@@ -1,9 +1,11 @@
-import { StrictMode, useState } from 'react';
+import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api, dayMonth, getToken, setToken, shortDate, todayDate, useData } from './lib';
 import { usePage, useTabState } from './navigation';
 import { ActionSlot, Icon, Status, formValues, useAction } from './ui';
 import Summary from './pages/Summary';
+import Home from './pages/Home';
+import Review from './pages/Review';
 import Transactions from './pages/Transactions';
 import Accounts from './pages/Accounts';
 import Budgets from './pages/Budgets';
@@ -19,16 +21,18 @@ import '@fortawesome/fontawesome-free/css/fontawesome.min.css';
 import '@fortawesome/fontawesome-free/css/solid.min.css';
 import './styles.css';
 
+// `headerOnMobile`: en celular se abre desde el menú «Más» para no saturar la barra inferior.
 const PAGES = {
-  // `periods`: con periodo por sueldo se elige un periodo; «optional» permite además ver por mes calendario.
-  Resumen: { Component: Summary, icon: 'gauge-high', filters: ['month', 'currency'], periods: 'optional' },
+  Inicio: { Component: Home, icon: 'house', filters: ['currency'] },
   Movimientos: { Component: Transactions, icon: 'right-left', filters: ['month'] },
+  Revisión: { Component: Review, icon: 'inbox', filters: [] },
+  // `periods`: con periodo por sueldo se elige un periodo; «optional» permite además ver por mes calendario.
   Presupuestos: { Component: Budgets, icon: 'chart-pie', filters: ['month'], periods: 'only' },
   Recurrentes: { Component: Recurring, icon: 'rotate', filters: ['month'], periods: 'optional' },
-  Cuentas: { Component: Accounts, icon: 'wallet', filters: ['month'] },
-  Categorías: { Component: Categories, icon: 'tags', filters: [] },
+  Resumen: { Component: Summary, icon: 'gauge-high', filters: ['month', 'currency'], periods: 'optional', headerOnMobile: true },
+  Cuentas: { Component: Accounts, icon: 'wallet', filters: ['month'], headerOnMobile: true },
+  Categorías: { Component: Categories, icon: 'tags', filters: [], headerOnMobile: true },
   Tokens: { Component: Usage, icon: 'microchip', filters: ['month'], headerOnMobile: true },
-  // En celular se abre desde el encabezado para no saturar la barra inferior.
   Datos: { Component: Data, icon: 'database', filters: [], headerOnMobile: true },
 };
 
@@ -72,7 +76,47 @@ function App() {
   return <Panel onLogout={() => { setToken(''); setLogged(false); }} />;
 }
 
+// Botón «Instalar» cuando el navegador ofrece instalar el panel como app.
+function useInstall() {
+  const [prompt, setPrompt] = useState(null);
+  useEffect(() => {
+    const keep = (event) => { event.preventDefault(); setPrompt(event); };
+    const done = () => setPrompt(null);
+    window.addEventListener('beforeinstallprompt', keep);
+    window.addEventListener('appinstalled', done);
+    return () => { window.removeEventListener('beforeinstallprompt', keep); window.removeEventListener('appinstalled', done); };
+  }, []);
+  return prompt && (async () => { await prompt.prompt(); setPrompt(null); });
+}
+
+// En celular, las secciones que no caben en la barra inferior.
+function MoreMenu({ page, goTo, onLogout, install }) {
+  const [open, setOpen] = useState(false);
+  const extra = Object.entries(PAGES).filter(([, p]) => p.headerOnMobile);
+  const pick = (action) => { setOpen(false); action(); };
+  return (
+    <div className="more">
+      <button type="button" className="link more-toggle" aria-label="Más secciones" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name="ellipsis-vertical" />
+      </button>
+      {open && (
+        <>
+          <div className="more-backdrop" onClick={() => setOpen(false)} />
+          <nav className="more-menu" aria-label="Más secciones">
+            {extra.map(([name, { icon }]) => (
+              <button key={name} type="button" className={name === page ? 'active' : ''} onClick={() => pick(() => goTo(name))}><Icon name={icon} /> {name}</button>
+            ))}
+            {install && <button type="button" onClick={() => pick(install)}><Icon name="download" /> Instalar app</button>}
+            <button type="button" onClick={() => pick(onLogout)}><Icon name="right-from-bracket" /> Salir</button>
+          </nav>
+        </>
+      )}
+    </div>
+  );
+}
+
 function Panel({ onLogout }) {
+  const install = useInstall();
   const [page, goTo] = usePage(Object.keys(PAGES));
   const [month, setMonth] = useTabState('month', todayDate().slice(0, 7), (v) => /^\d{4}-(0[1-9]|1[0-2])$/.test(v));
   const [currency, setCurrency] = useTabState('currency', 'PEN', (v) => v === 'PEN' || v === 'USD');
@@ -120,9 +164,8 @@ function Panel({ onLogout }) {
             )}
           </div>
           <div className="page-action" ref={setActionSlot} />
-          <button className="link to-data" aria-label="Exportar datos" onClick={() => goTo('Datos')}>
-            <Icon name="database" />
-          </button>
+          {install && <button className="link install desktop-only" onClick={install}><Icon name="download" /> <span>Instalar</span></button>}
+          <MoreMenu page={page} goTo={goTo} onLogout={onLogout} install={install} />
           <button className="link logout" aria-label="Salir" onClick={onLogout}>
             <Icon name="right-from-bracket" /> <span>Salir</span>
           </button>
@@ -132,13 +175,18 @@ function Panel({ onLogout }) {
           <ActionSlot.Provider value={actionSlot}>
             {periodMode && !periodData ? <Status error={periodError} /> : (
               <Component month={month} currency={currency} goTo={goTo} period={period}
-                reloadPeriods={reloadPeriods} showCurrent={() => setView('current')} />
+                reloadPeriods={reloadPeriods} currentPeriod={periods.find((p) => p.open) || null} showCurrent={() => setView('current')} />
             )}
           </ActionSlot.Provider>
         </main>
       </div>
     </div>
   );
+}
+
+// Permite instalar el panel y abrirlo aunque la conexión sea lenta. Solo en producción.
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 }
 
 createRoot(document.getElementById('root')).render(<StrictMode><App /></StrictMode>);

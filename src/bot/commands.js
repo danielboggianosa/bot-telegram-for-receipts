@@ -1,13 +1,12 @@
-const { Account, Transaction, Recurring, Budget, Category } = require('../models');
-const { accountBalances, creditStatus, periodProgress, budgetProgress } = require('../domain/finance');
-const { periodRecurring, recurringReport, isActiveIn } = require('../domain/recurring');
-const { findPeriod } = require('../domain/period');
-const { daysBetween, dayOfMonth } = require('../domain/cycle');
+const { Account, Transaction, Recurring, Category } = require('../models');
+const { accountBalances, creditStatus } = require('../domain/finance');
+const { isActiveIn } = require('../domain/recurring');
+const { daysBetween } = require('../domain/cycle');
 const { formatMoney } = require('../domain/money');
 const { parseText, matchByName } = require('../domain/caption');
-const { today, addMonths } = require('../domain/dates');
+const { today } = require('../domain/dates');
 const { config } = require('../config');
-const { loadViews } = require('../services/periods');
+const { currentLines, unpaidRecurring } = require('../services/overview');
 const { createTransaction } = require('../services/transactions');
 const { button, grid, lookups, shortLine, dayMonth, LEVEL } = require('./views');
 const { showRegistered, askAccount } = require('./flows');
@@ -27,25 +26,6 @@ Comandos:
 ${COMMANDS.map(([name, text]) => `/${name} — ${text}`).join('\n')}
 
 Ejemplos: «/presupuesto alimentación», «/pague movistar», «/pague luz 120.50».`;
-
-// Periodo de sueldo vigente o, si no se usan, el mes en curso.
-async function currentLines(date) {
-    const view = findPeriod(await loadViews(date), date);
-    const plans = await Recurring.find().lean();
-    if (view) {
-        const transactions = await Transaction.find({ date: { $gte: `${view.start.slice(0, 7)}-01` } }).lean();
-        return { view, window: { start: view.start, end: view.countEnd }, plans, transactions, lines: periodProgress(view, transactions, plans) };
-    }
-    const month = date.slice(0, 7);
-    const [transactions, budgets] = await Promise.all([
-        Transaction.find({ date: { $gte: `${addMonths(month, -1)}-01`, $lte: `${addMonths(month, 1)}-31` } }).lean(),
-        Budget.find().lean(),
-    ]);
-    return {
-        view: null, month, window: { start: `${month}-01`, end: dayOfMonth(month, 31) }, plans, transactions,
-        lines: budgetProgress(budgets, transactions, month, plans, date),
-    };
-}
 
 async function balance(ctx) {
     const [accounts, transactions] = await Promise.all([
@@ -133,16 +113,6 @@ async function latest(ctx) {
     const rows = list.map((t, i) => `${i + 1}. ${shortLine(t, names)}${t.status === 'pending' ? ' ⏳' : ''}`);
     return ctx.reply(`🧾 Últimos movimientos\n${rows.join('\n')}\n\nToca un número para ver o corregir.`,
         grid(list.map((t, i) => button(String(i + 1), 'ed', t._id)), 5));
-}
-
-// Recurrentes que aún no se pagan en el periodo (o mes) actual.
-function unpaidRecurring({ view, month, plans, transactions }) {
-    const byId = new Map(plans.map((p) => [String(p._id), p]));
-    const items = view
-        ? periodRecurring(plans, transactions, view).items.filter((i) => i.status !== 'paid' && !i.paidBefore)
-        : recurringReport(plans, transactions, month).items.filter((i) => i.active && i.status !== 'paid')
-            .map((i) => ({ ...i, due: dayOfMonth(month, byId.get(i.id).day || 1) }));
-    return items.map((i) => ({ ...i, plan: byId.get(i.id) }));
 }
 
 async function pending(ctx) {
