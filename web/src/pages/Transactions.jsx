@@ -156,6 +156,8 @@ export default function Transactions({ month }) {
   const [runForm, formError] = useAction();
   const [notice, setNotice] = useState('');
   const [run, actionError] = useAction();
+  const [filters, setFilters] = useState({ text: '', type: '', categoryId: '', accountId: '' });
+  const [selected, setSelected] = useState(new Set());
   if (!data) return <Status error={error} />;
   const [list, pending, accounts, categories, { plans: recurring }] = data;
   const accountNames = byId(accounts);
@@ -192,14 +194,51 @@ export default function Transactions({ month }) {
     ? `−${money(-t.amount, t.currency)}`
     : `${t.type === 'adjustment' ? '+' : SIGNS[t.type]}${money(t.amount, t.currency)}`);
 
-  const table = (rows) => (
+  const plain = (text) => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  // Busca en detalle, nota y monto; los demás filtros son exactos.
+  const matches = (t) => {
+    const words = plain(filters.text).split(/\s+/).filter(Boolean);
+    const haystack = plain(`${t.merchant} ${t.note} ${(t.amount / 100).toFixed(2)}`);
+    const categories = t.splits?.length ? t.splits.map((s) => s.categoryId) : [t.categoryId];
+    return words.every((w) => haystack.includes(w))
+      && (!filters.type || t.type === filters.type)
+      && (!filters.categoryId || categories.includes(filters.categoryId === 'none' ? null : filters.categoryId))
+      && (!filters.accountId || t.accountId === filters.accountId || t.toAccountId === filters.accountId
+        || (filters.accountId === 'none' && !t.accountId));
+  };
+  const setFilter = (key) => (e) => { setFilters({ ...filters, [key]: e.target.value }); setSelected(new Set()); };
+  const filtering = Object.values(filters).some(Boolean);
+  const confirmed = list.filter((t) => t.status === 'confirmed' && matches(t));
+  const editable = confirmed.filter((t) => t.type !== 'adjustment');
+  const chosen = editable.filter((t) => selected.has(t._id));
+  const toggle = (id) => setSelected((current) => {
+    const next = new Set(current);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  const total = (type) => confirmed.filter((t) => t.type === type).reduce((m, t) => ({ ...m, [t.currency]: (m[t.currency] || 0) + t.amount }), {});
+  const totals = Object.entries(total('expense')).map(([c, v]) => money(v, c)).join(' · ');
+  const batch = (changes) => run(async () => {
+    const { updated, failed } = await api('/transactions/batch', { method: 'POST', body: { ids: chosen.map((t) => t._id), changes } });
+    setNotice(`${updated} movimientos actualizados${failed.length ? `; ${failed.length} no se pudieron cambiar (${failed[0].error})` : ''}.`);
+    setSelected(new Set());
+    reload();
+  });
+  const sameCurrency = new Set(chosen.map((t) => t.currency)).size === 1 ? chosen[0]?.currency : null;
+  const onlyExpenses = chosen.length > 0 && chosen.every((t) => t.type === 'expense');
+
+  const table = (rows, selectable = false) => (
     <div className="scroll"><table className="cards movements">
-      <thead><tr><th>Fecha</th><th>Tipo</th><th>Detalle</th><th>Categoría</th><th>Cuenta</th><th className="num">Monto</th><th className="actions-head">Acciones</th></tr></thead>
+      <thead><tr>{selectable && <th className="c-pick"><input type="checkbox" aria-label="Elegir todos"
+        checked={editable.length > 0 && chosen.length === editable.length}
+        onChange={() => setSelected(chosen.length === editable.length ? new Set() : new Set(editable.map((t) => t._id)))} /></th>}<th>Fecha</th><th>Tipo</th><th>Detalle</th><th>Categoría</th><th>Cuenta</th><th className="num">Monto</th><th className="actions-head">Acciones</th></tr></thead>
       <tbody>{rows.map((t) => (
-        <tr key={t._id}>
+        <tr key={t._id} className={selected.has(t._id) ? 'selected' : ''}>
+          {selectable && <td className="c-pick">{t.type !== 'adjustment' && (
+            <input type="checkbox" aria-label={`Elegir ${t.merchant || t.note || t.date}`} checked={selected.has(t._id)} onChange={() => toggle(t._id)} />)}</td>}
           <td className="c-date">{t.date}</td>
           <td className="c-type"><span className={`badge ${t.type}`}>{LABELS[t.type]}</span></td>
-          <td className="c-detail">{t.merchant || t.note || '—'}{t.recurringId && <span className="badge recurring"><Icon name="rotate" /> Recurrente</span>}</td>
+          <td className="c-detail">{t.merchant || t.note || '—'}{t.merchant && t.note && <small className="note">{t.note}</small>}{t.recurringId && <span className="badge recurring"><Icon name="rotate" /> Recurrente</span>}</td>
           <td className="c-category"><CategoryCell transaction={t} names={categoryNames} /></td>
           <td className="c-account">{accountNames.get(t.accountId)?.name || '—'}{t.toAccountId && ` → ${accountNames.get(t.toAccountId)?.name}`}</td>
           <td className={`num c-amount ${t.type === 'income' ? 'in' : ''}`}>{amountText(t)}</td>
@@ -234,7 +273,43 @@ export default function Transactions({ month }) {
         <p className="muted">No cuentan en saldos, presupuestos ni análisis hasta que los confirmes.</p>{table(pending)}</section>}
       <section className="card">
         <h2>Movimientos de {month}</h2>
-        {list.some((t) => t.status === 'confirmed') ? table(list.filter((t) => t.status === 'confirmed')) : <p className="muted">No hay movimientos.</p>}
+        <div className="filter-bar">
+          <input type="search" placeholder="Buscar comercio, nota o monto" aria-label="Buscar" value={filters.text} onChange={setFilter('text')} />
+          <select aria-label="Tipo" value={filters.type} onChange={setFilter('type')}>
+            <option value="">Todos los tipos</option>{Object.entries(LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+          <select aria-label="Categoría" value={filters.categoryId} onChange={setFilter('categoryId')}>
+            <option value="">Todas las categorías</option><option value="none">Sin categoría</option>
+            {categories.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
+          </select>
+          <select aria-label="Cuenta" value={filters.accountId} onChange={setFilter('accountId')}>
+            <option value="">Todas las cuentas</option><option value="none">Sin cuenta</option>
+            {accounts.map((a) => <option key={a._id} value={a._id}>{a.name}</option>)}
+          </select>
+          {filtering && <button type="button" className="link" onClick={() => setFilters({ text: '', type: '', categoryId: '', accountId: '' })}>Limpiar</button>}
+        </div>
+        {filtering && <p className="muted">{confirmed.length} movimientos{totals && ` · gastos ${totals}`}</p>}
+        {chosen.length > 0 && (
+          <div className="batch-bar" role="region" aria-label="Acciones para los elegidos">
+            <b>{chosen.length} elegidos</b>
+            {onlyExpenses && (
+              <select aria-label="Cambiar categoría" value="" onChange={(e) => e.target.value && batch({ categoryId: e.target.value })}>
+                <option value="">Cambiar categoría…</option>
+                {categories.filter((c) => c.kind === 'expense').map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
+              </select>
+            )}
+            {sameCurrency && (
+              <select aria-label="Cambiar cuenta" value="" onChange={(e) => e.target.value && batch({ accountId: e.target.value })}>
+                <option value="">Cambiar cuenta…</option>
+                {accounts.filter((a) => a.currency === sameCurrency && !a.archived).map((a) => <option key={a._id} value={a._id}>{a.name}</option>)}
+              </select>
+            )}
+            {!onlyExpenses && <small className="muted">La categoría en lote es solo para gastos.</small>}
+            <button type="button" className="link" onClick={() => setSelected(new Set())}>Quitar selección</button>
+          </div>
+        )}
+        {confirmed.length ? table(confirmed, true)
+          : <p className="muted">{filtering ? 'Ningún movimiento coincide con los filtros.' : 'No hay movimientos.'}</p>}
       </section>
       <p><button className="link" onClick={importReceipts}>Importar recibos guardados anteriormente</button> {notice}</p>
     </>
