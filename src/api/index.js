@@ -1,6 +1,6 @@
 const path = require('path');
 const express = require('express');
-const { Account, Category, Transaction, Budget, Receipt, AiUsage, Recurring, PayPeriod } = require('../models');
+const { Account, Category, Transaction, Budget, Receipt, AiUsage, Recurring, PayPeriod, Goal } = require('../models');
 const { periodRoutes } = require('./periods');
 const { panelAuth } = require('./auth');
 const { transferRoutes } = require('./transfer');
@@ -19,6 +19,7 @@ const { ValidationError, check } = require('../domain/validation');
 const { createTransaction, updateTransaction, FIELDS } = require('../services/transactions');
 const { importExistingReceipts } = require('../services/receipts');
 const { loadOverview, reviewItems } = require('../services/overview');
+const { loadGoals } = require('../services/goals');
 
 const pick = (body, fields) => Object.fromEntries(Object.entries(body || {}).filter(([k]) => fields.includes(k)));
 const found = (res, doc) => (doc ? res.json(doc) : res.status(404).json({ error: 'No encontrado' }));
@@ -314,6 +315,40 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
                 accountId: req.body.accountId || null, categoryId: plan.categoryId, merchant: plan.name, recurringId: plan._id,
             }));
         }, { waitMs: 0, busy: 'Ese pago ya se está registrando' });
+    });
+
+    // Metas de ahorro
+    const goalData = async (body) => {
+        const data = pick(body, ['name', 'currency', 'target', 'accountId', 'deadline', 'archived']);
+        check(typeof data.name === 'string' && data.name.trim(), 'Escribe un nombre');
+        check(CURRENCIES.includes(data.currency), 'Moneda no válida');
+        check(Number.isSafeInteger(data.target) && data.target > 0, 'La meta debe ser mayor que cero');
+        check(!data.deadline || isDate(data.deadline), 'Fecha límite no válida');
+        check(!data.accountId || await Account.exists({ _id: String(data.accountId), currency: data.currency }),
+            'La cuenta no existe o usa otra moneda');
+        return { ...data, accountId: data.accountId || null, deadline: data.deadline || null, archived: Boolean(data.archived) };
+    };
+    api.get('/goals', async (req, res) => res.json(await loadGoals(today(timezone), { archived: req.query.archived === '1' })));
+    api.post('/goals', async (req, res) => res.status(201).json(await Goal.create(await goalData(req.body))));
+    api.patch('/goals/:id', async (req, res) => {
+        const current = await Goal.findById(req.params.id).lean();
+        if (!current) return found(res, null);
+        // La moneda es fija: los aportes ya la usan.
+        const data = await goalData({ ...current, accountId: current.accountId && String(current.accountId), ...req.body, currency: current.currency });
+        found(res, await Goal.findByIdAndUpdate(req.params.id, data, { returnDocument: 'after', runValidators: true }));
+    });
+    api.delete('/goals/:id', async (req, res) => found(res, await Goal.findByIdAndDelete(req.params.id)));
+    // Aporte manual (o retiro, con monto negativo) a una meta sin cuenta.
+    api.post('/goals/:id/contributions', async (req, res) => {
+        const goal = await Goal.findById(req.params.id);
+        if (!goal) return found(res, null);
+        check(!goal.accountId, 'Esta meta sigue el saldo de su cuenta: registra el movimiento en la cuenta');
+        const { amount } = req.body || {};
+        const date = req.body?.date || today(timezone);
+        check(Number.isSafeInteger(amount) && amount !== 0, 'Monto no válido');
+        check(isDate(date), 'Fecha no válida');
+        goal.contributions.push({ date, amount });
+        res.status(201).json(await goal.save());
     });
 
     // Consumo de tokens

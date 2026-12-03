@@ -1,7 +1,7 @@
 const { createHash } = require('crypto');
 const mongoose = require('mongoose');
 const yazl = require('yazl');
-const { Account, Category, Transaction, Budget, Receipt, AiUsage, Recurring, PayPeriod } = require('../models');
+const { Account, Category, Transaction, Budget, Receipt, AiUsage, Recurring, PayPeriod, Goal } = require('../models');
 const { accountBalances } = require('../domain/finance');
 const { toCsv } = require('../domain/csv');
 
@@ -11,10 +11,10 @@ const VERSION = 1;
 // El orden importa al leer: nombre del archivo y modelo.
 const COLLECTIONS = {
     accounts: Account, categories: Category, transactions: Transaction,
-    budgets: Budget, receipts: Receipt, aiusage: AiUsage, recurring: Recurring, payperiods: PayPeriod,
+    budgets: Budget, receipts: Receipt, aiusage: AiUsage, recurring: Recurring, payperiods: PayPeriod, goals: Goal,
 };
 // Colecciones añadidas después: los respaldos anteriores no las traen.
-const OPTIONAL = ['recurring', 'payperiods'];
+const OPTIONAL = ['recurring', 'payperiods', 'goals'];
 
 const imageEntry = (key) => `imagenes/${key}`;
 const money = (cents) => (cents === null || cents === undefined ? '' : cents / 100);
