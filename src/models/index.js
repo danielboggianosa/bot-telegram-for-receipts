@@ -104,6 +104,14 @@ const TelegramUpdate = mongoose.model('TelegramUpdate', new Schema({
     createdAt: { type: Date, default: Date.now, expires: 3 * 24 * 60 * 60 },
 }, { versionKey: false }));
 
+// Respuesta que el bot espera por chat (una nota, una división). Vence sola a los 15 minutos.
+const BotState = mongoose.model('BotState', new Schema({
+    _id: Number,
+    action: { type: String, required: true },
+    transactionId: { type: String, required: true },
+    expiresAt: { type: Date, expires: 0 },
+}, { versionKey: false }));
+
 const text = (...names) => Object.fromEntries(names.map((n) => [n, String]));
 const decimal = (...names) => Object.fromEntries(names.map((n) => [n, Schema.Types.Decimal128]));
 
@@ -139,7 +147,7 @@ const Receipt = mongoose.model('Receipt', new Schema({
 const AiUsage = mongoose.model('AiUsage', new Schema({
     date: { type: String, required: true, index: true },
     model: String,
-    status: { type: String, enum: ['saved', 'unreadable', 'duplicate', 'error'], default: 'error' },
+    status: { type: String, enum: ['saved', 'unreadable', 'duplicate', 'error', 'text'], default: 'error' },
     receiptId: { type: String, default: null, index: true },
     merchant: { type: String, default: '' },
     input: Number,
@@ -170,4 +178,4 @@ async function seedCategories() {
         .flatMap(([kind, names]) => names.map((name) => ({ name, kind }))));
 }
 
-module.exports = { Lock, AuthFailure, TelegramUpdate, migrate, PayPeriod, Recurring, DEFAULT_CATEGORIES, Account, Category, Transaction, Budget, Receipt, AiUsage, seedCategories };
+module.exports = { BotState, Lock, AuthFailure, TelegramUpdate, migrate, PayPeriod, Recurring, DEFAULT_CATEGORIES, Account, Category, Transaction, Budget, Receipt, AiUsage, seedCategories };

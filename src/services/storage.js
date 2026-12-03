@@ -1,6 +1,6 @@
 const fs = require('fs');
 const { pipeline } = require('stream/promises');
-const { S3Client, PutObjectCommand, GetObjectCommand } = require('@aws-sdk/client-s3');
+const { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } = require('@aws-sdk/client-s3');
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 const { config } = require('../config');
 
@@ -29,6 +29,10 @@ async function readImage(key) {
 
 async function uploadImage(key, buffer) {
     await s3().send(new PutObjectCommand({ Bucket: config.aws.bucket, Key: key, Body: buffer, ContentType: 'image/jpeg' }));
+}
+
+async function deleteImage(key) {
+    await s3().send(new DeleteObjectCommand({ Bucket: config.aws.bucket, Key: key }));
 }
 
 async function saveImage(filename, buffer) {
@@ -64,4 +68,4 @@ const uploadUrl = (key, contentType, seconds) => getSignedUrl(s3(), new PutObjec
     Bucket: config.aws.bucket, Key: key, ContentType: contentType,
 }), { expiresIn: seconds, signableHeaders: new Set(['content-type']) });
 
-module.exports = { saveImage, readImage, uploadImage, uploadFile, downloadFile, downloadUrl, uploadUrl, inFolder };
+module.exports = { deleteImage, saveImage, readImage, uploadImage, uploadFile, downloadFile, downloadUrl, uploadUrl, inFolder };

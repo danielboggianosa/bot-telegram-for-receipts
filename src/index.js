@@ -4,7 +4,7 @@ const { config } = require('./config');
 const { connectDatabase } = require('./db');
 const { redact } = require('./domain/redact');
 const { createApp } = require('./api');
-const { createBot } = require('./bot');
+const { createBot, publishCommands } = require('./bot');
 
 // Node da 500 ms a cada dirección; con redes lentas y sin IPv6 (Docker) Telegram falla con ETIMEDOUT.
 net.setDefaultAutoSelectFamilyAttemptTimeout(5000);
@@ -33,6 +33,7 @@ async function runBot() {
                 return console.warn(`El bot usa un webhook (${new URL(url).host}): aquí no se inicia. `
                     + 'Para volver a usarlo en esta instalación, ejecuta: node src/scripts/webhook.js delete');
             }
+            await publishCommands(bot.telegram).catch((error) => console.warn('No se pudo publicar el menú:', redact(error.message)));
             await bot.launch(() => console.log('Bot started'));
         } catch (error) {
             // Solo el mensaje: el objeto completo puede incluir datos de la petición.
