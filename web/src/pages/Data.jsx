@@ -14,7 +14,7 @@ function save(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-export default function Data({ goTo }) {
+export default function Data({ goTo, reloadPeriods }) {
   const { data, error, reload } = useData(['/export/summary']);
   const [busy, setBusy] = useState('');
   const [notice, setNotice] = useState('');
@@ -67,7 +67,7 @@ export default function Data({ goTo }) {
         </div>
         <p role="status">{notice}</p>
       </section>
-      <Import cloud={summary.cloud} onImported={reload} />
+      <Import cloud={summary.cloud} onImported={() => { reload(); reloadPeriods(); }} />
       <section className="card">
         <h2>Qué contiene el ZIP</h2>
         <ul>

@@ -10,3 +10,7 @@ backups
 .temp
 .vscode
 test
+# Docker es solo para la instalación local: si se sube, Vercel lo despliega como contenedor.
+Dockerfile
+docker-compose.yaml
+.dockerignore
