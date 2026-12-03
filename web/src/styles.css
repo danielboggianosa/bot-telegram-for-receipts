@@ -444,3 +444,24 @@ h2 button.link { float: right; font-size: 0.85rem; font-weight: 600; }
   .columns { display: block; }
   .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; }
 }
+
+/* Tarjetas, patrimonio, comparativas y compartidos */
+.card-statement { margin-top: 0.4rem; padding-top: 0.4rem; border-top: 1px dashed var(--border); }
+.chart .bar-assets { fill: var(--success); opacity: 0.35; }
+.chart .bar-debt { fill: var(--danger); opacity: 0.45; }
+.key.assets { height: 0.6rem; background: var(--success); opacity: 0.45; }
+.key.debt { height: 0.6rem; background: var(--danger); opacity: 0.55; }
+.positive { color: var(--success-text); }
+.flow td { vertical-align: top; white-space: normal; }
+.flow tr.short td { background: var(--tint-danger); }
+.subhead { font-size: 0.9rem; margin: 1.25rem 0 0.25rem; color: var(--gray-900); }
+.filters.inline { flex-wrap: wrap; margin-bottom: 1rem; }
+.filters.inline .field { min-width: 10rem; }
+.ranking { padding: 0; margin: 0; list-style: none; }
+.ranking li { display: block; }
+.ranking-head { display: flex; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.3rem; }
+.compare td, .compare th { text-align: right; }
+.compare td:first-child, .compare th:first-child { text-align: left; }
+.badge.shared { display: table; margin-top: 0.2rem; background: var(--tint-primary); color: var(--primary-text); }
+.badge.shared.settled { background: var(--tint-success); color: var(--success-text); }
+.filter-bar .check { white-space: nowrap; }
