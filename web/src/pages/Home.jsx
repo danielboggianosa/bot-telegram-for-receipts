@@ -1,6 +1,7 @@
-import { api, byId, dayMonth, days, money, useData } from '../lib';
+import { api, byId, dayMonth, days, money, shortDate, useData } from '../lib';
 import { Bar, Icon, Stat, Status, useAction } from '../ui';
 import { PeriodHeader } from './PayPeriod';
+import { GoalCard } from './Goals';
 
 const STATUS = { paid: 'Pagado', due: 'Pendiente', review: 'Por revisar', overdue: 'Vencido' };
 
@@ -84,10 +85,12 @@ function Calendar({ overview, show, onPay }) {
 }
 
 export default function Home({ currency, currentPeriod, goTo }) {
-  const { data, error, reload } = useData([`/overview?currency=${currency}`, '/categories']);
+  const { data, error, reload } = useData([`/overview?currency=${currency}`, '/categories', '/goals', '/accounts']);
   const [run, actionError] = useAction();
   if (!data) return <Status error={error} />;
-  const [overview, categories] = data;
+  const [overview, categories, { goals: allGoals }, accounts] = data;
+  const goals = allGoals.filter((g) => g.currency === currency);
+  const accountNames = byId(accounts);
   const names = byId(categories);
   const show = (cents) => money(cents, currency);
   const { window, review } = overview;
@@ -96,14 +99,26 @@ export default function Home({ currency, currentPeriod, goTo }) {
   const overdue = overview.calendar.filter((c) => c.status === 'overdue');
   const toReview = review.pending + review.noAccount + review.uncategorized;
 
-  const pay = (item) => window.confirm(`¿Registrar hoy el pago de ${item.name} por ${show(item.amount)}?`) && run(async () => {
+  const pay = (item) => globalThis.confirm(`¿Registrar hoy el pago de ${item.name} por ${show(item.amount)}?`) && run(async () => {
     await api(`/recurring/${item.planId}/pay`, { method: 'POST', body: { date: overview.today, amount: item.amount, accountId: item.accountId } });
     reload();
   });
 
+  // El navegador guarda la página como PDF; el título del documento da nombre al archivo.
+  const exportPdf = () => {
+    const before = document.title;
+    document.title = `Resumen ${window.start} a ${window.end} (${currency})`;
+    globalThis.print();
+    document.title = before;
+  };
+
   return (
     <>
       {actionError}
+      <div className="page-tools no-print">
+        <button type="button" className="secondary" onClick={exportPdf}><Icon name="file-pdf" /> Exportar PDF</button>
+      </div>
+      <p className="print-only print-title">Resumen del {unit} {shortDate(window.start)} – {shortDate(window.end)} · {currency} · generado el {shortDate(overview.today)}</p>
       {currentPeriod && <PeriodHeader period={currentPeriod} />}
       {!overview.period && <p className="muted">Mostrando el mes {overview.month}. Con periodos por sueldo (en Presupuestos), esto sigue tu fecha de pago.</p>}
 
@@ -158,6 +173,15 @@ export default function Home({ currency, currentPeriod, goTo }) {
               </li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {goals.length > 0 && (
+        <section className="card">
+          <h2>Metas de ahorro <button type="button" className="link no-print" onClick={() => goTo('Metas')}>Ver todas</button></h2>
+          <div className="goals compact">
+            {goals.map((g) => <GoalCard key={g._id} goal={g} unit={unit} accountName={accountNames.get(g.accountId)?.name} />)}
+          </div>
         </section>
       )}
 

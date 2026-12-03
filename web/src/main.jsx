@@ -13,6 +13,7 @@ import Categories from './pages/Categories';
 import Usage from './pages/Usage';
 import Recurring from './pages/Recurring';
 import Data from './pages/Data';
+import Goals from './pages/Goals';
 import '@fontsource/nunito/400.css';
 import '@fontsource/nunito/600.css';
 import '@fontsource/nunito/700.css';
@@ -29,6 +30,7 @@ const PAGES = {
   // `periods`: con periodo por sueldo se elige un periodo; «optional» permite además ver por mes calendario.
   Presupuestos: { Component: Budgets, icon: 'chart-pie', filters: ['month'], periods: 'only' },
   Recurrentes: { Component: Recurring, icon: 'rotate', filters: ['month'], periods: 'optional' },
+  Metas: { Component: Goals, icon: 'piggy-bank', filters: [], headerOnMobile: true },
   Resumen: { Component: Summary, icon: 'gauge-high', filters: ['month', 'currency'], periods: 'optional', headerOnMobile: true },
   Cuentas: { Component: Accounts, icon: 'wallet', filters: ['month'], headerOnMobile: true },
   Categorías: { Component: Categories, icon: 'tags', filters: [], headerOnMobile: true },
@@ -71,10 +73,32 @@ function Login({ onLogin }) {
 }
 
 function App() {
+  const theme = useTheme();
   const [logged, setLogged] = useState(Boolean(getToken()));
   if (!logged) return <Login onLogin={() => setLogged(true)} />;
-  return <Panel onLogout={() => { setToken(''); setLogged(false); }} />;
+  return <Panel theme={theme} onLogout={() => { setToken(''); setLogged(false); }} />;
 }
+
+// Tema claro, oscuro o el del sistema. index.html lo aplica antes de pintar para evitar un destello.
+const THEMES = { auto: { label: 'Tema del sistema', icon: 'circle-half-stroke' }, light: { label: 'Tema claro', icon: 'sun' }, dark: { label: 'Tema oscuro', icon: 'moon' } };
+function useTheme() {
+  const [theme, setTheme] = useState(() => (THEMES[localStorage.getItem('theme')] ? localStorage.getItem('theme') : 'auto'));
+  useEffect(() => {
+    const media = matchMedia('(prefers-color-scheme: dark)');
+    const apply = () => { document.documentElement.dataset.theme = theme === 'auto' ? (media.matches ? 'dark' : 'light') : theme; };
+    apply();
+    if (theme === 'auto') localStorage.removeItem('theme'); else localStorage.setItem('theme', theme);
+    media.addEventListener('change', apply);
+    return () => media.removeEventListener('change', apply);
+  }, [theme]);
+  const order = Object.keys(THEMES);
+  return { theme, ...THEMES[theme], next: () => setTheme(order[(order.indexOf(theme) + 1) % order.length]) };
+}
+
+const ThemeButton = ({ theme, className = '', onClick }) => (
+  <button type="button" className={`link theme-toggle ${className}`} onClick={onClick} title={`${theme.label}. Toca para cambiar.`}
+    aria-label={`${theme.label}. Cambiar tema`}><Icon name={theme.icon} /></button>
+);
 
 // Botón «Instalar» cuando el navegador ofrece instalar el panel como app.
 function useInstall() {
@@ -90,7 +114,7 @@ function useInstall() {
 }
 
 // En celular, las secciones que no caben en la barra inferior.
-function MoreMenu({ page, goTo, onLogout, install }) {
+function MoreMenu({ page, goTo, onLogout, install, theme }) {
   const [open, setOpen] = useState(false);
   const extra = Object.entries(PAGES).filter(([, p]) => p.headerOnMobile);
   const pick = (action) => { setOpen(false); action(); };
@@ -106,6 +130,7 @@ function MoreMenu({ page, goTo, onLogout, install }) {
             {extra.map(([name, { icon }]) => (
               <button key={name} type="button" className={name === page ? 'active' : ''} onClick={() => pick(() => goTo(name))}><Icon name={icon} /> {name}</button>
             ))}
+            <button type="button" onClick={theme.next}><Icon name={theme.icon} /> {theme.label}</button>
             {install && <button type="button" onClick={() => pick(install)}><Icon name="download" /> Instalar app</button>}
             <button type="button" onClick={() => pick(onLogout)}><Icon name="right-from-bracket" /> Salir</button>
           </nav>
@@ -115,7 +140,7 @@ function MoreMenu({ page, goTo, onLogout, install }) {
   );
 }
 
-function Panel({ onLogout }) {
+function Panel({ onLogout, theme }) {
   const install = useInstall();
   const [page, goTo] = usePage(Object.keys(PAGES));
   const [month, setMonth] = useTabState('month', todayDate().slice(0, 7), (v) => /^\d{4}-(0[1-9]|1[0-2])$/.test(v));
@@ -165,7 +190,8 @@ function Panel({ onLogout }) {
           </div>
           <div className="page-action" ref={setActionSlot} />
           {install && <button className="link install desktop-only" onClick={install}><Icon name="download" /> <span>Instalar</span></button>}
-          <MoreMenu page={page} goTo={goTo} onLogout={onLogout} install={install} />
+          <ThemeButton theme={theme} className="desktop-only" onClick={theme.next} />
+          <MoreMenu page={page} goTo={goTo} onLogout={onLogout} install={install} theme={theme} />
           <button className="link logout" aria-label="Salir" onClick={onLogout}>
             <Icon name="right-from-bracket" /> <span>Salir</span>
           </button>

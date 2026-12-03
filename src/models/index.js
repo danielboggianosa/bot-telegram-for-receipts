@@ -69,6 +69,17 @@ const budgetSchema = new Schema({
 budgetSchema.index({ categoryId: 1, currency: 1, startDate: 1 }, { unique: true });
 const Budget = mongoose.model('Budget', budgetSchema);
 
+// Meta de ahorro. Con cuenta, lo ahorrado es su saldo; sin cuenta, la suma de los aportes.
+const Goal = mongoose.model('Goal', new Schema({
+    name: { type: String, required: true, trim: true, maxlength: 80 },
+    currency,
+    target: { type: Number, required: true, min: 1 },
+    accountId: ref('Account'),
+    deadline: { type: String, default: null },
+    contributions: [{ _id: false, date: { type: String, required: true }, amount: { type: Number, required: true } }],
+    archived: { type: Boolean, default: false },
+}, { timestamps: true }));
+
 // Periodo de sueldo a sueldo. Existe al menos uno cuando se usa este modo; el final lo marca el siguiente.
 // Cada periodo guarda sus propios montos para conservar el historial.
 const PayPeriod = mongoose.model('PayPeriod', new Schema({
@@ -178,4 +189,4 @@ async function seedCategories() {
         .flatMap(([kind, names]) => names.map((name) => ({ name, kind }))));
 }
 
-module.exports = { BotState, Lock, AuthFailure, TelegramUpdate, migrate, PayPeriod, Recurring, DEFAULT_CATEGORIES, Account, Category, Transaction, Budget, Receipt, AiUsage, seedCategories };
+module.exports = { Goal, BotState, Lock, AuthFailure, TelegramUpdate, migrate, PayPeriod, Recurring, DEFAULT_CATEGORIES, Account, Category, Transaction, Budget, Receipt, AiUsage, seedCategories };
