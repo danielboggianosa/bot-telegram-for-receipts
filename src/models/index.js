@@ -52,6 +52,8 @@ const transactionSchema = new Schema({
         }, { _id: false }),
         default: null,
     },
+    // Ingreso que registra la devolución de un gasto compartido (el gasto original).
+    sharedOf: ref('Transaction'),
     createdBy: { type: Number, default: null },
 }, { timestamps: true });
 transactionSchema.index({ receiptId: 1 }, { unique: true, sparse: true });

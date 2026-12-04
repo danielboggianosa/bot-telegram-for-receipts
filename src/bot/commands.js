@@ -11,6 +11,7 @@ const { createTransaction } = require('../services/transactions');
 const { button, grid, lookups, shortLine, dayMonth, LEVEL } = require('./views');
 const { showRegistered, askAccount } = require('./flows');
 const { COMMANDS } = require('./menu');
+const { forSpending } = require('../domain/share');
 const { Goal } = require('../models');
 const { loadGoals } = require('../services/goals');
 const { loadCards, openShared, digest } = require('../services/insights');
@@ -65,7 +66,7 @@ async function period(ctx) {
         ? `📅 Periodo del ${dayMonth(view.start)} al ${dayMonth(view.end)} (día ${daysBetween(view.start, date) + 1} de ${view.days})\n${payday(view, date)}`
         : `📅 Mes ${month} (no usas periodos por sueldo)`;
 
-    const expenses = transactions.filter((t) => t.type === 'expense' && t.status === 'confirmed'
+    const expenses = forSpending(transactions).filter((t) => t.type === 'expense'
         && t.date >= window.start && t.date <= window.end);
     const blocks = currenciesOf([...lines, ...expenses]).map((currency) => {
         const own = lines.filter((l) => l.currency === currency);

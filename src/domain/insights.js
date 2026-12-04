@@ -1,5 +1,6 @@
 const { addDays, daysBetween, dayOfMonth } = require('./cycle');
 const { addMonths } = require('./dates');
+const { forSpending } = require('./share');
 
 // Cálculos de tarjetas, patrimonio, flujo de caja y comparativas. Sin acceso a la base.
 
@@ -109,7 +110,7 @@ const parts = (t) => (t.splits?.length ? t.splits.map((s) => ({ categoryId: Stri
 /** Cuánto se gastó en cada comercio entre dos fechas. */
 function merchantTotals(transactions, { currency, from, to, limit = 15 }) {
     const groups = new Map();
-    for (const t of transactions) {
+    for (const t of forSpending(transactions)) {
         if (!confirmed(t) || t.type !== 'expense' || t.currency !== currency || t.date < from || t.date > to) continue;
         const key = merchantKey(t.merchant || t.note) || 'sin detalle';
         const group = groups.get(key) || { key, name: t.merchant || t.note || 'Sin detalle', total: 0, count: 0, last: t.date };
@@ -124,7 +125,7 @@ function merchantTotals(transactions, { currency, from, to, limit = 15 }) {
 /** Gasto por categoría en cada mes indicado. */
 function categoryByMonth(transactions, { currency, months }) {
     const table = new Map();
-    for (const t of transactions) {
+    for (const t of forSpending(transactions)) {
         const month = t.date.slice(0, 7);
         if (!confirmed(t) || t.type !== 'expense' || t.currency !== currency || !months.includes(month)) continue;
         for (const p of parts(t)) {

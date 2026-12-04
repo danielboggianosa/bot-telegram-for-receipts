@@ -1,4 +1,5 @@
 const { addDays, daysBetween } = require('./cycle');
+const { forSpending } = require('./share');
 
 // Pantalla de inicio: cuánto queda, a qué ritmo se gasta y qué falta resolver. Una moneda a la vez.
 
@@ -29,7 +30,7 @@ function buildOverview({ window, previous, today, currency, lines, transactions 
     const days = daysBetween(window.start, window.end) + 1;
     const elapsed = Math.max(1, Math.min(days, daysBetween(window.start, today) + 1));
     const daysLeft = Math.max(0, days - elapsed);
-    const expenses = transactions.filter((t) => isExpense(t) && t.currency === currency);
+    const expenses = forSpending(transactions).filter((t) => isExpense(t) && t.currency === currency);
     const own = lines.filter((l) => l.currency === currency);
 
     const projected = sum(own, 'limit');

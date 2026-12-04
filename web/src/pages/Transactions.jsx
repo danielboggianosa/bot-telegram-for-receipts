@@ -141,6 +141,7 @@ function Editor({ initial, accounts, categories, recurring, onSave, onCancel }) 
               <div className="field"><span>¿Cuánto?</span><AmountInput label="Cuánto te debe" value={owed} onChange={setOwed} currency={effective}
                 placeholder={total ? `Mitad: ${(total / 200).toFixed(2)}` : 'Ej. 25'} required={false} /></div>
             </div>}
+            {sharing && <p className="muted">En presupuestos y gráficos cuenta solo tu parte; el saldo de la cuenta baja por el total.</p>}
           </>}
         </div>
       )}

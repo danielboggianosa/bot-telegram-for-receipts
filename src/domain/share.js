@@ -1,0 +1,24 @@
+// En presupuestos, gráficos y análisis un gasto compartido cuenta solo por tu parte.
+// Los saldos de las cuentas siguen usando el monto completo, que es lo que salió.
+
+function ownShare(t) {
+    if (t.type !== 'expense' || !t.shared?.amount) return t;
+    const amount = Math.max(0, t.amount - t.shared.amount);
+    if (!t.splits?.length) return { ...t, amount };
+    // Cada categoría baja en proporción; lo que sobra del redondeo va a la última.
+    let left = amount;
+    const splits = t.splits.map((s, i) => {
+        const part = i === t.splits.length - 1 ? left : Math.round((s.amount * amount) / t.amount);
+        left -= part;
+        return { ...s, amount: part };
+    });
+    return { ...t, amount, splits };
+}
+
+// El ingreso que registra una devolución no es un ingreso tuyo: solo compensa el gasto.
+const isRefund = (t) => t.type === 'income' && Boolean(t.sharedOf);
+
+// Movimientos confirmados listos para presupuestos y análisis.
+const forSpending = (list) => list.filter((t) => t.status === 'confirmed' && !isRefund(t)).map(ownShare);
+
+module.exports = { ownShare, isRefund, forSpending };

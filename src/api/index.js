@@ -182,7 +182,15 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
         }
         res.json({ updated, failed });
     });
-    api.delete('/transactions/:id', async (req, res) => found(res, await Transaction.findByIdAndDelete(req.params.id)));
+    api.delete('/transactions/:id', async (req, res) => {
+        const deleted = await Transaction.findByIdAndDelete(req.params.id);
+        // Si se borra el ingreso de una devolución, el gasto vuelve a quedar pendiente de cobro.
+        if (deleted?.sharedOf) {
+            await Transaction.updateOne({ _id: deleted.sharedOf, 'shared.settlementId': deleted._id },
+                { 'shared.settledAt': null, 'shared.settlementId': null });
+        }
+        found(res, deleted);
+    });
 
     api.get('/overview', async (req, res) => {
         const currency = req.query.currency || 'PEN';
