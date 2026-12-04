@@ -145,7 +145,10 @@ function withKeys(accountId, rows) {
  * - unassigned: hay un gasto o ingreso sin cuenta con ese monto: basta asignarle la cuenta.
  * - new: no está registrado.
  */
-function matchRows({ accountId, currency, rows, transactions, tolerance = 3 }) {
+// Palabras que delatan dinero entre cuentas propias.
+const TRANSFER_WORDS = /(transf|traspaso|pago (de )?(tarjeta|tc|t\.c|visa|mastercard|amex)|pago tarj|abono de tarjeta|entre cuentas|a cta propia|cuenta propia|retiro cajero|disposicion de efectivo)/;
+
+function matchRows({ accountId, currency, rows, transactions, ownAccountIds = [], tolerance = 3 }) {
     const id = String(accountId);
     const used = new Set();
     const importedKeys = new Set(transactions.filter((t) => t.importKey).map((t) => t.importKey));
@@ -178,6 +181,19 @@ function matchRows({ accountId, currency, rows, transactions, tolerance = 3 }) {
             used.add(String(loose._id));
             Object.assign(row, { status: 'unassigned', transactionId: String(loose._id), matchedDate: loose.date,
                 matchedName: loose.merchant || loose.note || '' });
+        }
+    }
+    // Un gasto o ingreso de otra cuenta propia con el monto opuesto es la otra mitad de una transferencia.
+    const others = new Set(ownAccountIds.map(String).filter((other) => other !== id));
+    for (const row of result.filter((r) => r.status === 'new')) {
+        const counterpart = closest(row, transactions.filter((t) => t.status === 'confirmed' && (t.type === 'expense' || t.type === 'income')
+            && others.has(String(t.accountId)) && t.currency === currency && effectOn(String(t.accountId), t) === -row.amount));
+        if (counterpart) {
+            used.add(String(counterpart._id));
+            Object.assign(row, { status: 'transfer', transactionId: String(counterpart._id), counterpartId: String(counterpart.accountId),
+                matchedDate: counterpart.date, matchedName: counterpart.merchant || counterpart.note || '' });
+        } else if (TRANSFER_WORDS.test(plain(row.description))) {
+            row.looksLikeTransfer = true;
         }
     }
     return result;
