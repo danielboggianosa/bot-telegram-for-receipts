@@ -11,6 +11,7 @@ async function settleShared(id, { date, accountId = null, amount = null }) {
         type: 'income', date, amount: amount ?? expense.shared.amount, currency: expense.currency, accountId,
         merchant: `Devolución de ${expense.shared.with}`.slice(0, 200),
         note: `Por: ${expense.merchant || expense.note || 'gasto compartido'}`.slice(0, 500),
+        sharedOf: expense._id,
     });
     expense.shared.settledAt = date;
     expense.shared.settlementId = income._id;
