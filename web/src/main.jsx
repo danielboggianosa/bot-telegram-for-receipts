@@ -16,6 +16,7 @@ import Data from './pages/Data';
 import Goals from './pages/Goals';
 import Wealth from './pages/Wealth';
 import Insights from './pages/Insights';
+import Statements from './pages/Statements';
 import '@fontsource/nunito/400.css';
 import '@fontsource/nunito/600.css';
 import '@fontsource/nunito/700.css';
@@ -35,6 +36,7 @@ const PAGES = {
   Metas: { Component: Goals, icon: 'piggy-bank', filters: [], headerOnMobile: true },
   Patrimonio: { Component: Wealth, icon: 'scale-balanced', filters: ['currency'], headerOnMobile: true },
   Comparativas: { Component: Insights, icon: 'chart-column', filters: ['currency'], headerOnMobile: true },
+  'Estado de cuenta': { Component: Statements, icon: 'file-import', filters: [], headerOnMobile: true },
   Resumen: { Component: Summary, icon: 'gauge-high', filters: ['month', 'currency'], periods: 'optional', headerOnMobile: true },
   Cuentas: { Component: Accounts, icon: 'wallet', filters: ['month'], headerOnMobile: true },
   Categorías: { Component: Categories, icon: 'tags', filters: [], headerOnMobile: true },

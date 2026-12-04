@@ -1,0 +1,131 @@
+import { useState } from 'react';
+import { api, dayMonth, getToken, money, useData } from '../lib';
+import { Field, Icon, Status, useAction } from '../ui';
+
+const STATUS = {
+  new: { label: 'Nuevo', tone: 'due' },
+  unassigned: { label: 'Registrado sin cuenta', tone: 'review' },
+  matched: { label: 'Ya registrado', tone: 'paid' },
+  imported: { label: 'Ya importado', tone: 'paid' },
+};
+
+async function preview(file, accountId, invert) {
+  const params = new URLSearchParams({ accountId, filename: file.name });
+  if (invert !== undefined) params.set('invert', invert ? '1' : '0');
+  const response = await fetch(`/api/statements/preview?${params}`, {
+    method: 'POST', headers: { Authorization: `Bearer ${getToken()}`, 'Content-Type': 'application/octet-stream' }, body: file,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'No se pudo leer el archivo');
+  return data;
+}
+
+export default function Statements({ goTo }) {
+  const { data, error } = useData(['/accounts', '/categories']);
+  const [accountId, setAccountId] = useState('');
+  const [file, setFile] = useState(null);
+  const [result, setResult] = useState(null);
+  const [rows, setRows] = useState([]);
+  const [done, setDone] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [run, actionError] = useAction();
+  if (!data) return <Status error={error} />;
+  const [accounts, categories] = data;
+  const active = accounts.filter((a) => !a.archived);
+
+  const work = (task) => run(async () => {
+    setBusy(true);
+    try { await task(); } finally { setBusy(false); }
+  });
+  const load = (invert) => work(async () => {
+    const answer = await preview(file, accountId, invert);
+    setResult(answer);
+    setDone(null);
+    // Se proponen los nuevos y los que solo necesitan cuenta.
+    setRows(answer.rows.map((r) => ({ ...r, include: r.status === 'new' || r.status === 'unassigned' })));
+  });
+  const change = (index, patch) => setRows(rows.map((r, i) => (i === index ? { ...r, ...patch } : r)));
+  const chosen = rows.filter((r) => r.include && (r.status === 'new' || r.status === 'unassigned'));
+  const submit = () => work(async () => {
+    const answer = await api('/statements/import', {
+      method: 'POST',
+      body: { accountId, rows: chosen.map(({ date, description, amount, importKey, status, transactionId, categoryId }) => ({ date, description, amount, importKey, status, transactionId, categoryId })) },
+    });
+    setDone(answer);
+    await load(result.invert);
+  });
+
+  const counts = Object.fromEntries(Object.keys(STATUS).map((k) => [k, rows.filter((r) => r.status === k).length]));
+  const show = (cents) => money(cents, result?.account.currency);
+  const byKind = (amount) => categories.filter((c) => c.kind === (amount < 0 ? 'expense' : 'income'));
+
+  return (
+    <>
+      <section className="card">
+        <h2>Importar estado de cuenta</h2>
+        <p className="muted">Descarga de tu banco los movimientos en CSV o Excel (.xlsx). Los cruzo con lo que ya registraste y solo creo lo que falte. Nada se guarda hasta que pulses «Importar».</p>
+        <div className="grid">
+          <Field label="Cuenta"><select value={accountId} onChange={(e) => { setAccountId(e.target.value); setResult(null); }}>
+            <option value="">Elige…</option>
+            {active.map((a) => <option key={a._id} value={a._id}>{a.name} ({a.currency})</option>)}
+          </select></Field>
+          <Field label="Archivo"><input type="file" accept=".csv,.xlsx,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            onChange={(e) => { setFile(e.target.files[0] || null); setResult(null); }} /></Field>
+          <div className="actions"><button type="button" disabled={!accountId || !file || busy} onClick={() => load()}>
+            <Icon name="magnifying-glass" /> {busy ? 'Leyendo…' : 'Revisar'}</button></div>
+        </div>
+        {actionError}
+        {done && <p className="notice" role="status">
+          {done.created} creados, {done.assigned} con cuenta asignada{done.skipped ? `, ${done.skipped} ya estaban` : ''}.
+          {done.failed.length > 0 && ` ${done.failed.length} no se pudieron: ${done.failed[0].description} (${done.failed[0].error}).`}
+          {' '}<button type="button" className="link" onClick={() => goTo('Movimientos')}>Ver movimientos</button></p>}
+      </section>
+
+      {result && (
+        <section className="card">
+          <h2>{result.account.name}: {rows.length} movimientos leídos</h2>
+          <p className="muted">
+            Columnas: fecha «{result.columns.names[result.columns.date]}», detalle «{result.columns.names[result.columns.description]}»
+            {result.columns.amount !== null ? `, monto «${result.columns.names[result.columns.amount]}»` : ', cargo y abono'}.
+            {result.skipped > 0 && ` Salté ${result.skipped} filas sin fecha o monto (totales, saldos).`}
+          </p>
+          <div className="batch-bar">
+            <span>{counts.new} nuevos · {counts.unassigned} sin cuenta · {counts.matched + counts.imported} ya registrados</span>
+            {result.columns.amount !== null && (
+              <label className="check" title="Úsalo si los consumos salen como ingresos">
+                <input type="checkbox" checked={result.invert} disabled={busy} onChange={(e) => load(e.target.checked)} /> Los consumos vienen en positivo
+              </label>
+            )}
+            <button type="button" disabled={!chosen.length || busy} onClick={submit}><Icon name="file-import" /> Importar {chosen.length}</button>
+          </div>
+          <div className="scroll">
+            <table className="statement-import">
+              <thead><tr><th aria-label="Elegir" /><th>Fecha</th><th>Detalle del banco</th><th>Monto</th><th>Estado</th><th>Categoría</th></tr></thead>
+              <tbody>
+                {rows.map((r, i) => {
+                  const actionable = r.status === 'new' || r.status === 'unassigned';
+                  return (
+                    <tr key={r.importKey} className={actionable ? '' : 'muted-row'}>
+                      <td>{actionable && <input type="checkbox" aria-label={`Importar ${r.description}`} checked={r.include} onChange={(e) => change(i, { include: e.target.checked })} />}</td>
+                      <td>{dayMonth(r.date)}</td>
+                      <td className="c-detail">{r.description || '—'}{r.matchedName && <small className="note">↔ {r.matchedName} ({dayMonth(r.matchedDate)})</small>}</td>
+                      <td className={r.amount < 0 ? '' : 'positive'}><b>{r.amount < 0 ? '−' : '+'}{show(Math.abs(r.amount))}</b></td>
+                      <td><span className={`badge status ${STATUS[r.status].tone}`}>{STATUS[r.status].label}</span></td>
+                      <td>{r.status === 'new' && (
+                        <select aria-label="Categoría" value={r.categoryId || ''} onChange={(e) => change(i, { categoryId: e.target.value || null })}>
+                          <option value="">Sin categoría</option>
+                          {byKind(r.amount).map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
+                        </select>
+                      )}{r.status === 'unassigned' && <span className="muted">Se le asignará esta cuenta</span>}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="muted">Las salidas se crean como gastos y las entradas como ingresos. Si una entrada es una transferencia entre tus cuentas (por ejemplo, el pago de la tarjeta), desmárcala y regístrala como transferencia.</p>
+        </section>
+      )}
+    </>
+  );
+}
