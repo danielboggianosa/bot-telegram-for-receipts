@@ -274,4 +274,4 @@ function registerActions(bot, wrap) {
     });
 }
 
-module.exports = { registerActions, handleReply, clearState, splitFromText };
+module.exports = { registerActions, handleReply, clearState, splitFromText, shareFromText };
