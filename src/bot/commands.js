@@ -1,17 +1,19 @@
-const { Account, Transaction, Recurring, Budget, Category } = require('../models');
-const { accountBalances, creditStatus, periodProgress, budgetProgress } = require('../domain/finance');
-const { periodRecurring, recurringReport, isActiveIn } = require('../domain/recurring');
-const { findPeriod } = require('../domain/period');
-const { daysBetween, dayOfMonth } = require('../domain/cycle');
+const { Account, Transaction, Recurring, Category } = require('../models');
+const { accountBalances, creditStatus } = require('../domain/finance');
+const { isActiveIn } = require('../domain/recurring');
+const { daysBetween } = require('../domain/cycle');
 const { formatMoney } = require('../domain/money');
 const { parseText, matchByName } = require('../domain/caption');
-const { today, addMonths } = require('../domain/dates');
+const { today } = require('../domain/dates');
 const { config } = require('../config');
-const { loadViews } = require('../services/periods');
+const { currentLines, unpaidRecurring } = require('../services/overview');
 const { createTransaction } = require('../services/transactions');
 const { button, grid, lookups, shortLine, dayMonth, LEVEL } = require('./views');
 const { showRegistered, askAccount } = require('./flows');
 const { COMMANDS } = require('./menu');
+const { Goal } = require('../models');
+const { loadGoals } = require('../services/goals');
+const { loadCards, openShared, digest } = require('../services/insights');
 
 const now = () => today(config.timezone);
 const sum = (list, field) => list.reduce((total, item) => total + item[field], 0);
@@ -27,25 +29,6 @@ Comandos:
 ${COMMANDS.map(([name, text]) => `/${name} — ${text}`).join('\n')}
 
 Ejemplos: «/presupuesto alimentación», «/pague movistar», «/pague luz 120.50».`;
-
-// Periodo de sueldo vigente o, si no se usan, el mes en curso.
-async function currentLines(date) {
-    const view = findPeriod(await loadViews(date), date);
-    const plans = await Recurring.find().lean();
-    if (view) {
-        const transactions = await Transaction.find({ date: { $gte: `${view.start.slice(0, 7)}-01` } }).lean();
-        return { view, window: { start: view.start, end: view.countEnd }, plans, transactions, lines: periodProgress(view, transactions, plans) };
-    }
-    const month = date.slice(0, 7);
-    const [transactions, budgets] = await Promise.all([
-        Transaction.find({ date: { $gte: `${addMonths(month, -1)}-01`, $lte: `${addMonths(month, 1)}-31` } }).lean(),
-        Budget.find().lean(),
-    ]);
-    return {
-        view: null, month, window: { start: `${month}-01`, end: dayOfMonth(month, 31) }, plans, transactions,
-        lines: budgetProgress(budgets, transactions, month, plans, date),
-    };
-}
 
 async function balance(ctx) {
     const [accounts, transactions] = await Promise.all([
@@ -135,16 +118,6 @@ async function latest(ctx) {
         grid(list.map((t, i) => button(String(i + 1), 'ed', t._id)), 5));
 }
 
-// Recurrentes que aún no se pagan en el periodo (o mes) actual.
-function unpaidRecurring({ view, month, plans, transactions }) {
-    const byId = new Map(plans.map((p) => [String(p._id), p]));
-    const items = view
-        ? periodRecurring(plans, transactions, view).items.filter((i) => i.status !== 'paid' && !i.paidBefore)
-        : recurringReport(plans, transactions, month).items.filter((i) => i.active && i.status !== 'paid')
-            .map((i) => ({ ...i, due: dayOfMonth(month, byId.get(i.id).day || 1) }));
-    return items.map((i) => ({ ...i, plan: byId.get(i.id) }));
-}
-
 async function pending(ctx) {
     const date = now();
     const [reviews, state, names] = await Promise.all([
@@ -198,7 +171,68 @@ async function paid(ctx) {
     return ctx.reply(`${intro}¿Cuál pagaste?`, grid(list.map((p) => button(p.name, 'pay', p._id))));
 }
 
+async function goals(ctx) {
+    const { goals: list, window } = await loadGoals(now());
+    if (!list.length) return ctx.reply('Aún no tienes metas de ahorro. Créalas en el panel, sección Metas.');
+    const unit = window.period ? 'periodo' : 'mes';
+    const rows = list.map((g) => {
+        const p = g.progress;
+        const lines = [`${p.done ? '🏆' : p.late ? '⏰' : '🎯'} ${g.name}: ${p.percent}% · ${formatMoney(p.saved, g.currency)} de ${formatMoney(g.target, g.currency)}`];
+        lines.push(`   Este ${unit}: ${p.thisPeriod >= 0 ? '+' : ''}${formatMoney(p.thisPeriod, g.currency)}`
+            + `${p.perPeriod && !p.done ? ` de ${formatMoney(p.perPeriod, g.currency)} necesarios` : ''}`);
+        if (g.deadline) lines.push(`   ${p.late ? 'Venció' : 'Hasta'} el ${dayMonth(g.deadline)}/${g.deadline.slice(0, 4)}`);
+        return lines.join('\n');
+    });
+    return ctx.reply(`🎯 Metas de ahorro\n${rows.join('\n')}\n\nPara anotar un aporte: /aporte viaje 200`);
+}
+
+// «/aporte viaje 200» o «/aporte viaje -50» para un retiro. Solo metas sin cuenta.
+async function contribute(ctx) {
+    const text = ctx.payload?.trim() || '';
+    const manual = await Goal.find({ archived: false, accountId: null }).sort('name').lean();
+    if (!manual.length) return ctx.reply('No tienes metas con aportes a mano. Las metas ligadas a una cuenta avanzan solas con su saldo.');
+    const withdrawal = /(^|\s)-\s*\d/.test(text);
+    const parsed = parseText(text.replace(/(^|\s)-\s*(?=\d)/, '$1'), { today: now() });
+    const matches = parsed.description ? matchByName(manual, parsed.description) : manual.length === 1 ? manual : [];
+    if (matches.length !== 1 || !parsed.amount) {
+        return ctx.reply(`Escribe la meta y el monto, por ejemplo «/aporte ${manual[0].name.split(' ')[0].toLowerCase()} 200» (con «-» para un retiro).\n`
+            + `Metas con aportes a mano: ${manual.map((g) => g.name).join(', ')}`);
+    }
+    const goal = await Goal.findByIdAndUpdate(matches[0]._id,
+        { $push: { contributions: { date: parsed.date || now(), amount: withdrawal ? -parsed.amount : parsed.amount } } }, { returnDocument: 'after' }).lean();
+    const saved = goal.contributions.reduce((s, c) => s + c.amount, 0);
+    return ctx.reply(`✅ ${withdrawal ? 'Retiro' : 'Aporte'} de ${formatMoney(parsed.amount, goal.currency)} en ${goal.name}.\n`
+        + `Llevas ${formatMoney(saved, goal.currency)} de ${formatMoney(goal.target, goal.currency)} (${Math.min(100, Math.round((Math.max(0, saved) / goal.target) * 100))}%).`);
+}
+
+async function cards(ctx) {
+    const list = await loadCards(now());
+    if (!list.length) return ctx.reply('No tienes tarjetas de crédito registradas.');
+    const rows = list.map((c) => {
+        const s = c.statement;
+        if (!s) return `💳 ${c.name}: agrega el día de cierre y de pago en el panel (Cuentas) para seguirla.`;
+        const status = s.toPay > 0
+            ? `pagar ${formatMoney(s.toPay, c.currency)} hasta el ${dayMonth(s.due)}${s.daysToDue < 0 ? ' ⚠️ vencido' : s.daysToDue <= 3 ? ' ⏰' : ''}`
+            : 'estado de cuenta pagado ✅';
+        return `💳 ${c.name}: ${status}\n   Próximo estado (cierra ${dayMonth(s.nextClose)}): ${formatMoney(s.nextStatement, c.currency)}`;
+    });
+    return ctx.reply(`Tarjetas de crédito\n${rows.join('\n')}`);
+}
+
+async function owed(ctx) {
+    const list = await openShared();
+    if (!list.length) return ctx.reply('Nadie te debe nada. Para compartir un gasto usa el botón 👥 Compartir debajo del gasto.');
+    const rows = list.map((t, i) => `${i + 1}. ${t.shared.with}: ${formatMoney(t.shared.amount, t.currency)} · ${dayMonth(t.date)} ${t.merchant || t.note || ''}`.trim());
+    return ctx.reply(`👥 Te deben\n${rows.join('\n')}\n\nToca cuando te paguen:`,
+        grid(list.slice(0, 20).map((t, i) => button(`${i + 1}. Me pagó ${t.shared.with}`, 'own', t._id))));
+}
+
 function registerCommands(bot, wrap) {
+    bot.command('resumen', wrap(async (ctx) => ctx.reply(await digest(now()))));
+    bot.command('metas', wrap(goals));
+    bot.command('aporte', wrap(contribute));
+    bot.command('tarjetas', wrap(cards));
+    bot.command('deben', wrap(owed));
     bot.command('saldo', wrap(balance));
     bot.command('periodo', wrap(period));
     bot.command('presupuesto', wrap(budget));
