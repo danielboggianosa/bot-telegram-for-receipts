@@ -85,10 +85,11 @@ function Calendar({ overview, show, onPay }) {
 }
 
 export default function Home({ currency, currentPeriod, goTo }) {
-  const { data, error, reload } = useData([`/overview?currency=${currency}`, '/categories', '/goals', '/accounts']);
+  const { data, error, reload } = useData([`/overview?currency=${currency}`, '/categories', '/goals', '/accounts', '/cards']);
   const [run, actionError] = useAction();
   if (!data) return <Status error={error} />;
-  const [overview, categories, { goals: allGoals }, accounts] = data;
+  const [overview, categories, { goals: allGoals }, accounts, cards] = data;
+  const cardsDue = cards.filter((c) => c.currency === currency && c.statement?.toPay > 0 && c.statement.daysToDue <= 5);
   const goals = allGoals.filter((g) => g.currency === currency);
   const accountNames = byId(accounts);
   const names = byId(categories);
@@ -152,7 +153,7 @@ export default function Home({ currency, currentPeriod, goTo }) {
         </section>
       )}
 
-      {(overview.alerts.length > 0 || overdue.length > 0 || toReview > 0) && (
+      {(overview.alerts.length > 0 || overdue.length > 0 || toReview > 0 || cardsDue.length > 0) && (
         <section className="card alerts">
           <h2>Para atender</h2>
           <ul>
@@ -161,6 +162,11 @@ export default function Home({ currency, currentPeriod, goTo }) {
                 <small className="muted"> ({review.pending} por confirmar, {review.noAccount} sin cuenta, {review.uncategorized} sin categoría)</small></span>
               <button type="button" className="link" onClick={() => goTo('Revisión')}>Revisar</button></li>
             )}
+            {cardsDue.map((c) => (
+              <li key={c.accountId}><span><Icon name="credit-card" /> Pagar {c.name}: {show(c.statement.toPay)}
+                {c.statement.daysToDue < 0 ? ` (venció el ${dayMonth(c.statement.due)})` : ` hasta el ${dayMonth(c.statement.due)}`}</span>
+                <button type="button" className="link" onClick={() => goTo('Cuentas')}>Pagar</button></li>
+            ))}
             {overdue.map((c) => (
               <li key={c.planId}><span><Icon name="triangle-exclamation" /> {c.name} venció el {dayMonth(c.date)}</span>
                 <button type="button" className="link" onClick={() => pay(c)}>Ya pagué</button></li>

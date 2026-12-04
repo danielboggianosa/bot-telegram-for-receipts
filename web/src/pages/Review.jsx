@@ -44,6 +44,37 @@ function PendingRow({ t, accounts, categories, onSave, onReceipt }) {
   );
 }
 
+// Gastos compartidos sin devolver. Al marcar el pago se registra el ingreso en la cuenta elegida.
+function OwedList({ items, accounts, onSettle, onReceipt }) {
+  const [choosing, setChoosing] = useState(null);
+  if (!items.length) return null;
+  const totals = ['PEN', 'USD'].map((c) => [c, items.filter((t) => t.currency === c).reduce((s, t) => s + t.shared.amount, 0)]).filter(([, v]) => v);
+  return (
+    <section className="card">
+      <h2>Te deben ({items.length})</h2>
+      <p className="muted">En total {totals.map(([c, v]) => money(v, c)).join(' y ')}. Cuando te paguen, elige dónde entró el dinero.</p>
+      <ul className="review-list">
+        {items.map((t) => (
+          <li key={t._id} className="review-item">
+            <div className="review-main">
+              <span><b>{t.shared.with}</b> <small className="muted">{dayMonth(t.date)} · {detail(t)} ({money(t.amount, t.currency)})</small></span>
+              <b>{money(t.shared.amount, t.currency)}</b>
+            </div>
+            <div className="review-actions">
+              {t.receiptId && <RowAction icon="receipt" label="Comprobante" onClick={() => onReceipt(t.receiptId)} />}
+              {choosing === t._id ? <>
+                <QuickSelect label="Entró en" options={[{ _id: 'none', name: 'Efectivo / sin cuenta' }, ...accounts.filter((a) => a.currency === t.currency && !a.archived)]}
+                  onPick={(id) => onSettle(t, id === 'none' ? null : id)} />
+                <button type="button" className="link" onClick={() => setChoosing(null)}>Cancelar</button>
+              </> : <button type="button" onClick={() => setChoosing(t._id)}><Icon name="hand-holding-dollar" /> Me pagó</button>}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 // Lista con selección para aplicar la misma cuenta o categoría a varios.
 function FixList({ title, hint, items, field, options, names, onSave, onBatch, onReceipt }) {
   const [selected, setSelected] = useState(new Set());
@@ -111,7 +142,12 @@ export default function Review() {
     setNotice(`${updated} actualizados${failed.length ? `; ${failed.length} no se pudieron cambiar (${failed[0].error})` : ''}.`);
     reload();
   });
-  const empty = !review.pending.length && !review.noAccount.length && !review.uncategorized.length;
+  const settle = (t, accountId) => run(async () => {
+    await api(`/transactions/${t._id}/settle`, { method: 'POST', body: { accountId } });
+    setNotice(`Registré el ingreso de ${money(t.shared.amount, t.currency)} de ${t.shared.with}.`);
+    reload();
+  });
+  const empty = !review.pending.length && !review.noAccount.length && !review.uncategorized.length && !review.shared.length;
 
   return (
     <>
@@ -131,6 +167,8 @@ export default function Review() {
           </ul>
         </section>
       )}
+
+      <OwedList items={review.shared} accounts={accounts} onSettle={settle} onReceipt={setReceiptId} />
 
       <FixList title="Sin categoría clara" hint={`Gastos en «Otros» o sin categoría desde el ${dayMonth(review.since)}.`}
         items={review.uncategorized} field="categoryId" options={expenseCategories}
