@@ -82,3 +82,18 @@ test('cruce: cada movimiento se usa una sola vez y gana la fecha exacta', () => 
     const result = matchRows({ accountId: 'a', currency: 'PEN', rows, transactions });
     assert.deepEqual(result.map((r) => r.status), ['new', 'matched']);
 });
+
+test('cruce: la otra mitad de una transferencia y palabras que la delatan', () => {
+    const rows = withKeys('card', [
+        { date: '2026-12-05', description: 'PAGO RECIBIDO', amount: 50000 },
+        { date: '2026-12-06', description: 'PAGO TARJETA VISA', amount: 20000 },
+        { date: '2026-12-07', description: 'RAPPI', amount: -3000 },
+    ]);
+    const transactions = [
+        { _id: 'p', status: 'confirmed', type: 'expense', currency: 'PEN', accountId: 'bank', amount: 50000, date: '2026-12-04', merchant: 'Pago Visa' },
+        { _id: 'q', status: 'confirmed', type: 'expense', currency: 'PEN', accountId: 'foreign', amount: 3000, date: '2026-12-07' },
+    ];
+    const result = matchRows({ accountId: 'card', currency: 'PEN', rows, transactions, ownAccountIds: ['card', 'bank'] });
+    assert.deepEqual(result.map((r) => [r.status, r.counterpartId || null, Boolean(r.looksLikeTransfer)]),
+        [['transfer', 'bank', false], ['new', null, true], ['new', null, false]]);
+});

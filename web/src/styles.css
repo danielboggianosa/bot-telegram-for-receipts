@@ -470,3 +470,4 @@ h2 button.link { float: right; font-size: 0.85rem; font-weight: 600; }
 .statement-import tr.muted-row td { color: var(--gray-600); }
 .statement-import select { max-width: 12rem; }
 .batch-bar { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: space-between; margin-bottom: 0.75rem; }
+.import-kind { display: flex; gap: 0.35rem; flex-wrap: wrap; }

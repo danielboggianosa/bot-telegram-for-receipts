@@ -5,6 +5,7 @@ import { Field, Icon, Status, useAction } from '../ui';
 const STATUS = {
   new: { label: 'Nuevo', tone: 'due' },
   unassigned: { label: 'Registrado sin cuenta', tone: 'review' },
+  transfer: { label: 'Transferencia', tone: 'review' },
   matched: { label: 'Ya registrado', tone: 'paid' },
   imported: { label: 'Ya importado', tone: 'paid' },
 };
@@ -42,14 +43,23 @@ export default function Statements({ goTo }) {
     setResult(answer);
     setDone(null);
     // Se proponen los nuevos y los que solo necesitan cuenta.
-    setRows(answer.rows.map((r) => ({ ...r, include: r.status === 'new' || r.status === 'unassigned' })));
+    // Lo que parece transferencia se propone así; con una sola cuenta posible, ya queda elegida.
+    const only = answer.transferAccounts.length === 1 ? answer.transferAccounts[0]._id : '';
+    setRows(answer.rows.map((r) => ({
+      ...r,
+      kind: r.looksLikeTransfer ? 'transfer' : 'normal',
+      counterpartId: r.counterpartId || (r.looksLikeTransfer ? only : ''),
+      include: ['new', 'unassigned', 'transfer'].includes(r.status),
+    })));
   });
   const change = (index, patch) => setRows(rows.map((r, i) => (i === index ? { ...r, ...patch } : r)));
-  const chosen = rows.filter((r) => r.include && (r.status === 'new' || r.status === 'unassigned'));
+  const actionableStatus = (r) => ['new', 'unassigned', 'transfer'].includes(r.status);
+  const chosen = rows.filter((r) => r.include && actionableStatus(r));
+  const missing = chosen.filter((r) => r.status === 'new' && r.kind === 'transfer' && !r.counterpartId).length;
   const submit = () => work(async () => {
     const answer = await api('/statements/import', {
       method: 'POST',
-      body: { accountId, rows: chosen.map(({ date, description, amount, importKey, status, transactionId, categoryId }) => ({ date, description, amount, importKey, status, transactionId, categoryId })) },
+      body: { accountId, rows: chosen.map(({ date, description, amount, importKey, status, transactionId, categoryId, kind, counterpartId }) => ({ date, description, amount, importKey, status, transactionId, categoryId, kind, counterpartId })) },
     });
     setDone(answer);
     await load(result.invert);
@@ -76,7 +86,7 @@ export default function Statements({ goTo }) {
         </div>
         {actionError}
         {done && <p className="notice" role="status">
-          {done.created} creados, {done.assigned} con cuenta asignada{done.skipped ? `, ${done.skipped} ya estaban` : ''}.
+          {done.created} creados, {done.assigned} con cuenta asignada{done.converted ? `, ${done.converted} convertidos en transferencia` : ''}{done.skipped ? `, ${done.skipped} ya estaban` : ''}.
           {done.failed.length > 0 && ` ${done.failed.length} no se pudieron: ${done.failed[0].description} (${done.failed[0].error}).`}
           {' '}<button type="button" className="link" onClick={() => goTo('Movimientos')}>Ver movimientos</button></p>}
       </section>
@@ -90,20 +100,22 @@ export default function Statements({ goTo }) {
             {result.skipped > 0 && ` Salté ${result.skipped} filas sin fecha o monto (totales, saldos).`}
           </p>
           <div className="batch-bar">
-            <span>{counts.new} nuevos · {counts.unassigned} sin cuenta · {counts.matched + counts.imported} ya registrados</span>
+            <span>{counts.new} nuevos · {counts.transfer} transferencias · {counts.unassigned} sin cuenta · {counts.matched + counts.imported} ya registrados</span>
             {result.columns.amount !== null && (
               <label className="check" title="Úsalo si los consumos salen como ingresos">
                 <input type="checkbox" checked={result.invert} disabled={busy} onChange={(e) => load(e.target.checked)} /> Los consumos vienen en positivo
               </label>
             )}
-            <button type="button" disabled={!chosen.length || busy} onClick={submit}><Icon name="file-import" /> Importar {chosen.length}</button>
+            {missing > 0 && <span className="error">Elige la otra cuenta en {missing} {missing === 1 ? 'transferencia' : 'transferencias'}</span>}
+            <button type="button" disabled={!chosen.length || missing > 0 || busy} onClick={submit}><Icon name="file-import" /> Importar {chosen.length}</button>
           </div>
           <div className="scroll">
             <table className="statement-import">
-              <thead><tr><th aria-label="Elegir" /><th>Fecha</th><th>Detalle del banco</th><th>Monto</th><th>Estado</th><th>Categoría</th></tr></thead>
+              <thead><tr><th aria-label="Elegir" /><th>Fecha</th><th>Detalle del banco</th><th>Monto</th><th>Estado</th><th>Registrar como</th></tr></thead>
               <tbody>
                 {rows.map((r, i) => {
-                  const actionable = r.status === 'new' || r.status === 'unassigned';
+                  const actionable = actionableStatus(r);
+                  const others = result.transferAccounts;
                   return (
                     <tr key={r.importKey} className={actionable ? '' : 'muted-row'}>
                       <td>{actionable && <input type="checkbox" aria-label={`Importar ${r.description}`} checked={r.include} onChange={(e) => change(i, { include: e.target.checked })} />}</td>
@@ -112,18 +124,32 @@ export default function Statements({ goTo }) {
                       <td className={r.amount < 0 ? '' : 'positive'}><b>{r.amount < 0 ? '−' : '+'}{show(Math.abs(r.amount))}</b></td>
                       <td><span className={`badge status ${STATUS[r.status].tone}`}>{STATUS[r.status].label}</span></td>
                       <td>{r.status === 'new' && (
-                        <select aria-label="Categoría" value={r.categoryId || ''} onChange={(e) => change(i, { categoryId: e.target.value || null })}>
-                          <option value="">Sin categoría</option>
-                          {byKind(r.amount).map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
-                        </select>
-                      )}{r.status === 'unassigned' && <span className="muted">Se le asignará esta cuenta</span>}</td>
+                        <span className="import-kind">
+                          <select aria-label="Tipo" value={r.kind} onChange={(e) => change(i, { kind: e.target.value })}>
+                            <option value="normal">{r.amount < 0 ? 'Gasto' : 'Ingreso'}</option>
+                            {others.length > 0 && <option value="transfer">Transferencia</option>}
+                          </select>
+                          {r.kind === 'transfer' ? (
+                            <select aria-label="Otra cuenta" value={r.counterpartId} onChange={(e) => change(i, { counterpartId: e.target.value })}>
+                              <option value="">{r.amount < 0 ? 'Hacia…' : 'Desde…'}</option>
+                              {others.map((a) => <option key={a._id} value={a._id}>{a.name}</option>)}
+                            </select>
+                          ) : (
+                            <select aria-label="Categoría" value={r.categoryId || ''} onChange={(e) => change(i, { categoryId: e.target.value || null })}>
+                              <option value="">Sin categoría</option>
+                              {byKind(r.amount).map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
+                            </select>
+                          )}
+                        </span>
+                      )}{r.status === 'unassigned' && <span className="muted">Se le asignará esta cuenta</span>}
+                      {r.status === 'transfer' && <span className="muted">{r.amount < 0 ? 'Hacia' : 'Desde'} {others.find((a) => a._id === r.counterpartId)?.name || 'otra cuenta'}: convierte el {r.amount < 0 ? 'ingreso' : 'gasto'} ya registrado</span>}</td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
           </div>
-          <p className="muted">Las salidas se crean como gastos y las entradas como ingresos. Si una entrada es una transferencia entre tus cuentas (por ejemplo, el pago de la tarjeta), desmárcala y regístrala como transferencia.</p>
+          <p className="muted">Las salidas se crean como gastos y las entradas como ingresos. El dinero entre tus cuentas (como el pago de la tarjeta) se propone como transferencia: revisa que la otra cuenta sea la correcta.</p>
         </section>
       )}
     </>
