@@ -6,6 +6,11 @@ const COMMANDS = [
     ['ultimos', 'Últimos movimientos'],
     ['pendientes', 'Por revisar y recurrentes sin pagar'],
     ['pague', 'Registrar el pago de un recurrente'],
+    ['resumen', 'Resumen del periodo, metas y deudas'],
+    ['metas', 'Avance de tus metas de ahorro'],
+    ['aporte', 'Anotar un aporte a una meta'],
+    ['tarjetas', 'Estado de cuenta y pago de tarjetas'],
+    ['deben', 'Lo que te deben por gastos compartidos'],
     ['ayuda', 'Qué puedo hacer'],
 ];
 

@@ -9,6 +9,7 @@ const { deleteImage } = require('../services/storage');
 const { button, grid, editMenu, lookups, describe, budgetAlert } = require('./views');
 const { showRegistered, askAccount, askCategory, allCategoryButtons, expenseCategories, accountsFor, isOthers } = require('./flows');
 const { registerPayment } = require('./commands');
+const { settleShared } = require('../services/shared');
 
 const ID = '(\\w{24})';
 const STATE_MINUTES = 15;
@@ -80,8 +81,28 @@ async function handleReply(ctx, text) {
         await budgetAlert(ctx, updated);
         return true;
     }
+    if (state.action === 'share') {
+        const shared = shareFromText(transaction, text);
+        const updated = await updateTransaction(transaction.id, { shared });
+        await clearState(ctx.chat.id);
+        await ctx.reply(`👥 Anotado.\n${describe(updated, await lookups())}\n\nCuando te pague usa /deben.`, editMenu(updated.id));
+        return true;
+    }
     await clearState(ctx.chat.id);
     return false;
+}
+
+// «Ana 25», «Ana mitad» o solo «Ana» (la mitad).
+function shareFromText(transaction, text) {
+    const half = Math.round(transaction.amount / 2);
+    const parsed = parseText(text.replace(/\bmitad\b/i, ''), { today: today(config.timezone) });
+    const name = parsed.description.replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (!name) throw new ValidationError('Escribe el nombre de la persona, por ejemplo «Ana 25» o «Ana mitad».');
+    const amount = parsed.amount || half;
+    if (amount > transaction.amount) {
+        throw new ValidationError(`No puede deberte más que el gasto (${formatMoney(transaction.amount, transaction.currency)}).`);
+    }
+    return { with: name, amount, settledAt: null, settlementId: null };
 }
 
 function registerActions(bot, wrap) {
@@ -150,6 +171,28 @@ function registerActions(bot, wrap) {
         await expectReply(ctx.chat.id, 'split', id);
         await ctx.reply(`Escribe las partes de ${formatMoney(transaction.amount, transaction.currency)} separadas por comas, `
             + 'por ejemplo «30 alimentación, 20 hogar». Lo que falte queda en la categoría actual.\n(/cancelar para no dividir)');
+    });
+
+    action(new RegExp(`^shr:${ID}$`), async (ctx, id) => {
+        const transaction = await existing(id);
+        if (transaction.type !== 'expense') throw new ValidationError('Solo un gasto se puede compartir.');
+        await expectReply(ctx.chat.id, 'share', id);
+        await ctx.reply(`¿Con quién lo compartiste y cuánto te debe? Ej.: «Ana 25» o «Ana mitad» `
+            + `(${formatMoney(Math.round(transaction.amount / 2), transaction.currency)}).\n(/cancelar para no cambiarlo)`);
+    });
+
+    // Te devolvieron un gasto compartido: elige la cuenta donde entró el dinero.
+    action(new RegExp(`^own:${ID}$`), async (ctx, id) => {
+        const transaction = await existing(id);
+        if (!transaction.shared || transaction.shared.settledAt) throw new ValidationError('Ese gasto ya está saldado.');
+        const accounts = await accountsFor(transaction.currency);
+        await ctx.reply(`¿A qué cuenta entró lo que te devolvió ${transaction.shared.with}?`,
+            grid([...accounts.map((a) => button(a.name, 'owa', id, a._id)), button('Efectivo / sin cuenta', 'owa', id, '0'.repeat(24))]));
+    });
+    action(new RegExp(`^owa:${ID}:${ID}$`), async (ctx, id, accountId) => {
+        const result = await settleShared(id, { date: today(config.timezone), accountId: /^0+$/.test(accountId) ? null : accountId });
+        if (!result) throw new ValidationError('Este movimiento ya no existe.');
+        await settle(ctx, `✅ ${result.expense.shared.with} te devolvió ${formatMoney(result.income.amount, result.income.currency)}. Lo registré como ingreso.`);
     });
 
     action(new RegExp(`^del:${ID}$`), async (ctx, id) => {
@@ -231,4 +274,4 @@ function registerActions(bot, wrap) {
     });
 }
 
-module.exports = { registerActions, handleReply, clearState, splitFromText };
+module.exports = { registerActions, handleReply, clearState, splitFromText, shareFromText };

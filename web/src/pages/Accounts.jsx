@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { api, money, toCents, useData } from '../lib';
+import { api, dayMonth, money, toCents, todayDate, useData } from '../lib';
+import AmountInput from '../AmountInput';
+import { amountToCents } from '../amount';
 import Statement from './Statement';
 import { Bar, Field, Icon, Modal, NewButton, Status, formValues, useAction } from '../ui';
 
@@ -25,7 +27,7 @@ const Action = ({ icon, label, ...props }) => (
 );
 
 // Todas las tarjetas comparten estructura: título, monto, detalle y acciones al pie.
-function AccountCard({ account: a, open, onView, onAdjust, onLimit, onToggle }) {
+function AccountCard({ account: a, statement: s, open, onView, onAdjust, onLimit, onToggle, onDates, onPay }) {
   const { tone, icon } = STYLES[a.kind];
   const { credit } = a;
   // Se redondea hacia abajo para no mostrar 100 % mientras quede línea disponible.
@@ -58,10 +60,22 @@ function AccountCard({ account: a, open, onView, onAdjust, onLimit, onToggle }) 
             <span>{a.kind === 'card' ? 'Sin línea de crédito registrada' : methods ? `Medios de pago: ${methods}` : `Moneda: ${a.currency}`}</span>
           )}
         </div>
+        {a.kind === 'card' && (
+          <div className="account-detail card-statement">
+            {s ? <>
+              <span>{s.toPay > 0
+                ? <><b className={s.daysToDue < 0 ? 'error' : ''}>Pagar {money(s.toPay, a.currency)}</b> hasta el {dayMonth(s.due)}{s.daysToDue < 0 ? ' (vencido)' : s.daysToDue <= 3 ? ` (${s.daysToDue === 0 ? 'hoy' : `en ${s.daysToDue} d`})` : ''}</>
+                : <>Estado de cuenta del {dayMonth(s.lastClose)} pagado</>}</span>
+              <span>Próximo estado (cierra {dayMonth(s.nextClose)}): {money(s.nextStatement, a.currency)}</span>
+            </> : <span className="muted">Agrega el día de cierre y de pago para saber cuánto pagar y cuándo.</span>}
+          </div>
+        )}
       </div>
       <footer>
         <Action icon={open ? 'eye-slash' : 'list'} label={open ? 'Ocultar' : 'Movimientos'} aria-pressed={open} onClick={onView} />
         {!a.archived && <Action icon="sliders" label="Ajustar" title="Ajustar saldo" onClick={onAdjust} />}
+ {a.kind === 'card' && !a.archived && <Action icon="money-check-dollar" label="Pagar" title="Pagar la tarjeta desde otra cuenta" onClick={onPay} />}
+        {a.kind === 'card' && <Action icon="calendar-days" label="Fechas" title="Día de cierre y de pago" onClick={onDates} />}
         {a.kind === 'card' && <Action icon="gauge" label="Línea" title={a.creditLimit ? 'Cambiar línea' : 'Agregar línea'} onClick={onLimit} />}
         <Action icon={a.archived ? 'box-open' : 'box-archive'} label={a.archived ? 'Reactivar' : 'Archivar'} onClick={onToggle} />
       </footer>
@@ -69,8 +83,49 @@ function AccountCard({ account: a, open, onView, onAdjust, onLimit, onToggle }) 
   );
 }
 
+// Pago de la tarjeta: una transferencia desde una cuenta propia en la misma moneda.
+function PayCardForm({ card, statement, accounts, onSave, onCancel }) {
+  const [amount, setAmount] = useState(statement?.toPay ? (statement.toPay / 100).toFixed(2) : '');
+  const sources = accounts.filter((a) => a.currency === card.currency && a.kind !== 'card' && !a.archived);
+  const submit = (event) => {
+    const values = formValues(event);
+    onSave({ type: 'transfer', date: values.date, amount: amountToCents(amount), currency: card.currency,
+      accountId: values.accountId, toAccountId: card._id, merchant: `Pago ${card.name}` });
+  };
+  return (
+    <form className="grid" onSubmit={submit}>
+      <Field label="Desde"><select name="accountId" required>
+        {sources.map((a) => <option key={a._id} value={a._id}>{a.name} ({money(a.balance, a.currency)})</option>)}
+      </select></Field>
+      <div className="field"><span>Monto</span><AmountInput label="Monto" value={amount} onChange={setAmount} currency={card.currency} /></div>
+      <Field label="Fecha"><input name="date" type="date" required max={todayDate()} defaultValue={todayDate()} /></Field>
+      {statement?.toPay > 0 && <p className="muted wide">Estado de cuenta: {money(statement.toPay, card.currency)} hasta el {dayMonth(statement.due)}.
+        {' '}Total usado: {money(Math.max(0, -card.balance), card.currency)}.</p>}
+      {!sources.length && <p className="error wide">No tienes otra cuenta en {card.currency} para pagar.</p>}
+      <div className="actions"><button disabled={!sources.length}>Registrar pago</button><button type="button" className="link" onClick={onCancel}>Cancelar</button></div>
+    </form>
+  );
+}
+
+function CardDatesForm({ card, onSave, onCancel }) {
+  const submit = (event) => {
+    const values = formValues(event);
+    onSave({ statementDay: values.statementDay ? Number(values.statementDay) : null, dueDay: values.dueDay ? Number(values.dueDay) : null });
+  };
+  return (
+    <form className="grid" onSubmit={submit}>
+      <Field label="Día de cierre del estado de cuenta"><input name="statementDay" type="number" min="1" max="31" defaultValue={card.statementDay || ''} /></Field>
+      <Field label="Día límite de pago"><input name="dueDay" type="number" min="1" max="31" defaultValue={card.dueDay || ''} /></Field>
+      <p className="muted wide">Están en tu estado de cuenta. Con ellas el panel y el bot te dicen cuánto pagar y te avisan antes del vencimiento.</p>
+      <div className="actions"><button>Guardar</button><button type="button" className="link" onClick={onCancel}>Cancelar</button></div>
+    </form>
+  );
+}
+
 export default function Accounts({ month }) {
-  const { data, error, reload } = useData(['/accounts']);
+  const { data, error, reload } = useData(['/accounts', '/cards']);
+  const [paying, setPaying] = useState(null);
+  const [dating, setDating] = useState(null);
   const [selectedId, setSelectedId] = useState('');
   const [kind, setKind] = useState('cash');
   const [creating, setCreating] = useState(false);
@@ -78,7 +133,19 @@ export default function Accounts({ month }) {
   const [run, actionError] = useAction();
   const [runForm, formError] = useAction();
   if (!data) return <Status error={error} />;
-  const [accounts] = data;
+  const [accounts, cards] = data;
+  const statements = new Map(cards.map((c) => [c.accountId, c.statement]));
+  const payCard = (body) => run(async () => {
+    await api('/transactions', { method: 'POST', body });
+    setPaying(null);
+    setVersion((v) => v + 1);
+    reload();
+  });
+  const saveDates = (body) => run(async () => {
+    await api(`/accounts/${dating._id}`, { method: 'PATCH', body });
+    setDating(null);
+    reload();
+  });
   const selected = accounts.find((a) => a._id === selectedId);
 
   const open = () => runForm(async () => setCreating(true));
@@ -93,7 +160,7 @@ export default function Accounts({ month }) {
     const isCard = values.kind === 'card';
     // En una tarjeta se pide la deuda; se guarda como saldo negativo.
     const initialBalance = isCard ? -toCents(values.debt || 0) : toCents(values.initialBalance || 0);
-    const { debt, creditLimit, ...rest } = values;
+    const { debt, creditLimit, statementDay, dueDay, ...rest } = values;
     runForm(async () => {
       await api('/accounts', {
         method: 'POST',
@@ -101,6 +168,7 @@ export default function Accounts({ month }) {
           ...rest,
           initialBalance,
           creditLimit: isCard ? toCents(creditLimit) : null,
+          ...(isCard && { statementDay: statementDay ? Number(statementDay) : null, dueDay: dueDay ? Number(dueDay) : null }),
           paymentMethods: values.paymentMethods.split(',').map((s) => s.trim()).filter(Boolean),
         },
       });
@@ -158,6 +226,8 @@ export default function Accounts({ month }) {
             <>
               <Field label="Línea de crédito"><input name="creditLimit" type="number" step="0.01" min="0.01" required /></Field>
               <Field label="Deuda actual"><input name="debt" type="number" step="0.01" min="0" defaultValue="0" /></Field>
+              <Field label="Día de cierre (opcional)"><input name="statementDay" type="number" min="1" max="31" /></Field>
+              <Field label="Día de pago (opcional)"><input name="dueDay" type="number" min="1" max="31" /></Field>
             </>
           ) : (
             <Field label="Saldo inicial (negativo si es deuda)"><input name="initialBalance" type="number" step="0.01" defaultValue="0" /></Field>
@@ -171,10 +241,17 @@ export default function Accounts({ month }) {
         </form>
         </Modal>
       )}
+      {paying && <Modal title={`Pagar ${paying.name}`} onClose={() => setPaying(null)}>
+        <PayCardForm card={paying} statement={statements.get(paying._id)} accounts={accounts} onSave={payCard} onCancel={() => setPaying(null)} />
+      </Modal>}
+      {dating && <Modal title={`Fechas de ${dating.name}`} onClose={() => setDating(null)}>
+        <CardDatesForm card={dating} onSave={saveDates} onCancel={() => setDating(null)} />
+      </Modal>}
       {actionError}
       <section className="account-grid">
         {[...accounts].sort(byAmount).map((a) => (
-          <AccountCard key={a._id} account={a} open={a._id === selectedId}
+          <AccountCard key={a._id} account={a} statement={statements.get(a._id)} open={a._id === selectedId}
+            onPay={() => setPaying(a)} onDates={() => setDating(a)}
             onView={() => setSelectedId(a._id === selectedId ? '' : a._id)}
             onAdjust={() => adjust(a)} onLimit={() => changeLimit(a)} onToggle={() => toggle(a)} />
         ))}

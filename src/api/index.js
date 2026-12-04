@@ -1,8 +1,8 @@
 const path = require('path');
 const express = require('express');
-const { Account, Category, Transaction, Budget, Receipt, AiUsage, Recurring, PayPeriod } = require('../models');
+const { Account, Category, Transaction, Budget, Receipt, AiUsage, Recurring, PayPeriod, Goal } = require('../models');
 const { periodRoutes } = require('./periods');
-const { panelAuth } = require('./auth');
+const { panelAuth, sameSecret } = require('./auth');
 const { transferRoutes } = require('./transfer');
 const { BackupError } = require('../services/restore');
 const { telegramWebhook } = require('./telegram');
@@ -13,21 +13,38 @@ const { sumUsage, usageReport } = require('../domain/usage');
 const { readImage } = require('../services/storage');
 const { accountBalances, accountStatement, creditStatus, budgetProgress, analyze } = require('../domain/finance');
 const { CURRENCIES } = require('../domain/money');
-const { isMonth, isDate, today, addMonths } = require('../domain/dates');
+const { isMonth, isDate, today, addMonths, lastMonths } = require('../domain/dates');
 const { periodsOverlap, countdown } = require('../domain/cycle');
 const { ValidationError, check } = require('../domain/validation');
 const { createTransaction, updateTransaction, FIELDS } = require('../services/transactions');
 const { importExistingReceipts } = require('../services/receipts');
+const { loadOverview, reviewItems } = require('../services/overview');
+const { loadGoals } = require('../services/goals');
+const { settleShared } = require('../services/shared');
+const { loadCards, loadCashflow, loadNetWorth, openShared, runNotices } = require('../services/insights');
+const { merchantTotals, categoryByMonth } = require('../domain/insights');
 
 const pick = (body, fields) => Object.fromEntries(Object.entries(body || {}).filter(([k]) => fields.includes(k)));
 const found = (res, doc) => (doc ? res.json(doc) : res.status(404).json({ error: 'No encontrado' }));
 
-function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false, webhook = null }) {
+function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false, webhook = null, cronSecret = '', allowedTelegramIds = [] }) {
     const app = express();
     app.use(express.json({ limit: '100kb' }));
 
     // Va antes del panel: Telegram se identifica con su propio secreto, no con la clave.
     if (webhook) app.use('/api/telegram/webhook', telegramWebhook(webhook));
+
+    // Avisos diarios por Telegram. Los dispara la tarea programada de Vercel con su propio secreto.
+    app.get('/api/cron/notices', async (req, res) => {
+        const bot = webhook?.bot;
+        if (!bot || cronSecret.length < 16) return res.status(404).json({ error: 'No encontrado' });
+        if (!sameSecret(req.get('authorization') || '', `Bearer ${cronSecret}`)) return res.status(401).json({ error: 'No autorizado' });
+        const date = today(timezone);
+        const weekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+            .indexOf(new Intl.DateTimeFormat('en-US', { timeZone: timezone, weekday: 'short' }).format(new Date()));
+        const send = (text) => Promise.all(allowedTelegramIds.map((id) => bot.telegram.sendMessage(id, text.slice(0, 4000))));
+        res.json({ sent: await runNotices(date, weekday, send) });
+    });
 
     const api = express.Router();
     api.use(panelAuth({ panelToken, cloud }));
@@ -39,9 +56,14 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
     };
 
     // Cuentas
-    const accountFields = ['name', 'kind', 'currency', 'initialBalance', 'creditLimit', 'last4', 'paymentMethods', 'archived'];
+    const accountFields = ['name', 'kind', 'currency', 'initialBalance', 'creditLimit', 'last4', 'paymentMethods', 'statementDay', 'dueDay', 'archived'];
     const checkAmounts = (data, kind) => {
         check(data.initialBalance === undefined || Number.isSafeInteger(data.initialBalance), 'Saldo inicial no válido');
+        for (const field of ['statementDay', 'dueDay']) {
+            if (data[field] === undefined || data[field] === null) continue;
+            check(kind === 'card', 'Solo las tarjetas de crédito tienen fechas de cierre y pago');
+            check(Number.isInteger(data[field]) && data[field] >= 1 && data[field] <= 31, 'El día debe estar entre 1 y 31');
+        }
         if (data.creditLimit === undefined || data.creditLimit === null) return;
         check(kind === 'card', 'Solo las tarjetas de crédito tienen línea de crédito');
         check(Number.isSafeInteger(data.creditLimit) && data.creditLimit > 0, 'La línea de crédito debe ser mayor que cero');
@@ -119,6 +141,17 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
 
     // Movimientos
     api.get('/transactions', async (req, res) => {
+        // Búsqueda en todo el historial por comercio, nota o monto exacto.
+        const q = String(req.query.q || '').trim().slice(0, 80);
+        if (q) {
+            // Cada palabra debe aparecer en el comercio, la nota, la persona o ser el monto.
+            const words = q.split(/\s+/).slice(0, 5).map((word) => {
+                const text = new RegExp(word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+                const cents = /^\d+([.,]\d{1,2})?$/.test(word) ? Math.round(Number(word.replace(',', '.')) * 100) : null;
+                return { $or: [{ merchant: text }, { note: text }, { 'shared.with': text }, ...(cents ? [{ amount: cents }] : [])] };
+            });
+            return res.json(await Transaction.find({ $and: words }).sort({ date: -1, createdAt: -1 }).limit(300).lean());
+        }
         const filter = req.query.status === 'pending'
             ? { status: 'pending' }
             : { date: { $regex: `^${monthOf(req)}` } };
@@ -129,7 +162,73 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
             ...pick(req.body, FIELDS), makeRecurring: req.body?.makeRecurring === true,
         })));
     api.patch('/transactions/:id', async (req, res) => found(res, await updateTransaction(req.params.id, req.body || {})));
-    api.delete('/transactions/:id', async (req, res) => found(res, await Transaction.findByIdAndDelete(req.params.id)));
+    // Cambia la categoría, la cuenta o confirma varios movimientos a la vez. Valida cada uno.
+    api.post('/transactions/batch', async (req, res) => {
+        const ids = req.body?.ids;
+        check(Array.isArray(ids) && ids.length > 0 && ids.length <= 200, 'Elige entre 1 y 200 movimientos');
+        const changes = pick(req.body?.changes, ['categoryId', 'accountId', 'status']);
+        check(Object.keys(changes).length > 0, 'No hay cambios');
+        check(changes.status === undefined || changes.status === 'confirmed', 'Solo se pueden confirmar');
+        if ('categoryId' in changes) changes.splits = [];
+        const failed = [];
+        let updated = 0;
+        for (const id of ids) {
+            try {
+                if (await updateTransaction(String(id), changes)) updated += 1;
+            } catch (error) {
+                if (!(error instanceof ValidationError)) throw error;
+                failed.push({ id, error: error.message });
+            }
+        }
+        res.json({ updated, failed });
+    });
+    api.delete('/transactions/:id', async (req, res) => {
+        const deleted = await Transaction.findByIdAndDelete(req.params.id);
+        // Si se borra el ingreso de una devolución, el gasto vuelve a quedar pendiente de cobro.
+        if (deleted?.sharedOf) {
+            await Transaction.updateOne({ _id: deleted.sharedOf, 'shared.settlementId': deleted._id },
+                { 'shared.settledAt': null, 'shared.settlementId': null });
+        }
+        found(res, deleted);
+    });
+
+    api.get('/overview', async (req, res) => {
+        const currency = req.query.currency || 'PEN';
+        check(CURRENCIES.includes(currency), 'Moneda no válida');
+        res.json(await loadOverview(today(timezone), currency));
+    });
+    api.get('/review', async (req, res) => res.json({ ...await reviewItems(today(timezone)), shared: await openShared() }));
+
+    // Gastos compartidos: al devolverte el dinero se registra un ingreso en la cuenta elegida.
+    api.post('/transactions/:id/settle', async (req, res) => {
+        const date = req.body?.date || today(timezone);
+        check(isDate(date), 'Fecha no válida');
+        const amount = req.body?.amount ?? null;
+        check(amount === null || (Number.isSafeInteger(amount) && amount > 0), 'Monto no válido');
+        const result = await settleShared(req.params.id, { date, accountId: req.body?.accountId || null, amount });
+        return result ? res.status(201).json(result) : found(res, null);
+    });
+
+    // Tarjetas, flujo de caja, patrimonio y comparativas.
+    const currencyOf = (req) => {
+        const currency = req.query.currency || 'PEN';
+        check(CURRENCIES.includes(currency), 'Moneda no válida');
+        return currency;
+    };
+    api.get('/cards', async (req, res) => res.json(await loadCards(today(timezone))));
+    api.get('/cashflow', async (req, res) => res.json(await loadCashflow(today(timezone), currencyOf(req))));
+    api.get('/networth', async (req, res) => res.json(await loadNetWorth(today(timezone), 12)));
+    api.get('/insights', async (req, res) => {
+        const currency = currencyOf(req);
+        const date = today(timezone);
+        const from = isDate(req.query.from) ? req.query.from : `${date.slice(0, 4)}-01-01`;
+        const to = isDate(req.query.to) ? req.query.to : date;
+        const months = lastMonths(date.slice(0, 7), 6);
+        const transactions = await Transaction.find({ type: 'expense', status: 'confirmed', currency,
+            date: { $gte: from < `${months[0]}-01` ? from : `${months[0]}-01` } }).lean();
+        res.json({ from, to, months, merchants: merchantTotals(transactions, { currency, from, to, limit: 20 }),
+            categories: categoryByMonth(transactions, { currency, months }) });
+    });
 
     // Las escrituras van de una en una, también entre instancias, para que no se creen periodos cruzados.
     const inTurn = (task) => withLock('budgets', task);
@@ -286,6 +385,40 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
                 accountId: req.body.accountId || null, categoryId: plan.categoryId, merchant: plan.name, recurringId: plan._id,
             }));
         }, { waitMs: 0, busy: 'Ese pago ya se está registrando' });
+    });
+
+    // Metas de ahorro
+    const goalData = async (body) => {
+        const data = pick(body, ['name', 'currency', 'target', 'accountId', 'deadline', 'archived']);
+        check(typeof data.name === 'string' && data.name.trim(), 'Escribe un nombre');
+        check(CURRENCIES.includes(data.currency), 'Moneda no válida');
+        check(Number.isSafeInteger(data.target) && data.target > 0, 'La meta debe ser mayor que cero');
+        check(!data.deadline || isDate(data.deadline), 'Fecha límite no válida');
+        check(!data.accountId || await Account.exists({ _id: String(data.accountId), currency: data.currency }),
+            'La cuenta no existe o usa otra moneda');
+        return { ...data, accountId: data.accountId || null, deadline: data.deadline || null, archived: Boolean(data.archived) };
+    };
+    api.get('/goals', async (req, res) => res.json(await loadGoals(today(timezone), { archived: req.query.archived === '1' })));
+    api.post('/goals', async (req, res) => res.status(201).json(await Goal.create(await goalData(req.body))));
+    api.patch('/goals/:id', async (req, res) => {
+        const current = await Goal.findById(req.params.id).lean();
+        if (!current) return found(res, null);
+        // La moneda es fija: los aportes ya la usan.
+        const data = await goalData({ ...current, accountId: current.accountId && String(current.accountId), ...req.body, currency: current.currency });
+        found(res, await Goal.findByIdAndUpdate(req.params.id, data, { returnDocument: 'after', runValidators: true }));
+    });
+    api.delete('/goals/:id', async (req, res) => found(res, await Goal.findByIdAndDelete(req.params.id)));
+    // Aporte manual (o retiro, con monto negativo) a una meta sin cuenta.
+    api.post('/goals/:id/contributions', async (req, res) => {
+        const goal = await Goal.findById(req.params.id);
+        if (!goal) return found(res, null);
+        check(!goal.accountId, 'Esta meta sigue el saldo de su cuenta: registra el movimiento en la cuenta');
+        const { amount } = req.body || {};
+        const date = req.body?.date || today(timezone);
+        check(Number.isSafeInteger(amount) && amount !== 0, 'Monto no válido');
+        check(isDate(date), 'Fecha no válida');
+        goal.contributions.push({ date, amount });
+        res.status(201).json(await goal.save());
     });
 
     // Consumo de tokens

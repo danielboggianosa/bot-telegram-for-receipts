@@ -4,9 +4,10 @@ const { addMonths } = require('../domain/dates');
 const { budgetProgress, periodProgress } = require('../domain/finance');
 const { findPeriod } = require('../domain/period');
 const { loadViews } = require('./periods');
+const { learnRule } = require('./rules');
 
 const FIELDS = ['type', 'status', 'date', 'amount', 'currency', 'accountId', 'toAccountId', 'toAmount',
-    'categoryId', 'splits', 'merchant', 'note', 'recurringId'];
+    'categoryId', 'splits', 'merchant', 'note', 'recurringId', 'shared'];
 
 async function validate(data) {
     const accounts = await Account.find().lean();
@@ -14,6 +15,12 @@ async function validate(data) {
     if (data.recurringId) {
         check(await Recurring.exists({ _id: String(data.recurringId), currency: data.currency }),
             'El recurrente no existe o usa otra moneda');
+    }
+    if (data.shared) {
+        check(data.type === 'expense', 'Solo un gasto se puede compartir');
+        check(typeof data.shared.with === 'string' && data.shared.with.trim(), 'Indica con quién lo compartes');
+        check(Number.isSafeInteger(data.shared.amount) && data.shared.amount > 0 && data.shared.amount <= data.amount,
+            'Lo que te deben debe ser mayor que cero y no superar el gasto');
     }
     const kind = data.type;
     const ids = data.splits?.length ? data.splits.map((s) => s.categoryId) : [data.categoryId].filter(Boolean);
@@ -24,7 +31,7 @@ async function validate(data) {
 
 // Solo gastos e ingresos llevan categoría o división; solo las transferencias llevan destino.
 function clean(input) {
-    const data = input.type === 'expense' ? input : { ...input, recurringId: null };
+    const data = input.type === 'expense' ? input : { ...input, recurringId: null, shared: null };
     const uncategorized = { categoryId: null, splits: [] };
     if (data.type === 'transfer') return { ...data, ...uncategorized };
     const base = { ...data, toAccountId: null, toAmount: null };
@@ -73,10 +80,13 @@ async function updateTransaction(id, changes) {
     const current = await Transaction.findById(id);
     if (!current) return null;
     const allowed = Object.fromEntries(Object.entries(changes).filter(([k]) => FIELDS.includes(k)));
-    return persist({ ...current.toObject(), ...allowed }, changes.makeRecurring === true, (data) => {
+    const saved = await persist({ ...current.toObject(), ...allowed }, changes.makeRecurring === true, (data) => {
         current.set(data);
         return current.save();
     });
+    // Aprender nunca debe impedir guardar.
+    await learnRule(saved, allowed).catch((error) => console.error('No se pudo aprender la regla:', error.message));
+    return saved;
 }
 
 // Estado de los presupuestos afectados por un gasto (uno por cada categoría que toque).

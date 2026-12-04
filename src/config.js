@@ -15,6 +15,8 @@ const config = {
     // BOT_MODE=off evita que esta instalación consulte a Telegram.
     botMode: env.BOT_MODE || 'polling',
     webhookSecret: env.TELEGRAM_WEBHOOK_SECRET || '',
+    // Vercel lo envía al ejecutar las tareas programadas (vercel.json → crons).
+    cronSecret: env.CRON_SECRET || '',
     botToken: env.BOT_TOKEN,
     allowedTelegramIds: (env.ALLOWED_TELEGRAM_IDS || '').split(',').map((s) => s.trim()).filter(Boolean),
     panelToken: env.PANEL_TOKEN || '',

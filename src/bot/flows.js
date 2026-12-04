@@ -9,6 +9,7 @@ const { readReceipt, classifyText } = require('../services/vision');
 const { saveImage } = require('../services/storage');
 const { saveReceipt, findDuplicate, transactionFromReceipt } = require('../services/receipts');
 const { createTransaction } = require('../services/transactions');
+const { findRule } = require('../services/rules');
 const { button, grid, editMenu, lookups, describe, budgetAlert } = require('./views');
 
 const now = () => today(config.timezone);
@@ -91,6 +92,10 @@ async function handlePhoto(ctx) {
     }
 
     const data = normalizeReceipt(raw);
+    // Lo aprendido de correcciones anteriores manda sobre la lectura de la IA, pero no sobre lo escrito.
+    const rule = await findRule(data.store?.name);
+    if (rule?.categoryId && !overrides.category) overrides.category = categories.find((c) => String(c._id) === String(rule.categoryId)) || null;
+    if (rule?.accountId && !overrides.account) overrides.account = accounts.find((a) => String(a._id) === String(rule.accountId) && !a.archived) || null;
     const duplicate = await findDuplicate(data);
     if (duplicate) {
         // Sin receiptId: es un intento aparte y no debe sumarse al consumo del recibo original.
@@ -166,7 +171,9 @@ async function handleExpenseText(ctx, text) {
     const currencies = [...new Set(actives.map((a) => a.currency))];
     // Sin moneda escrita: la de la cuenta indicada o, si todas usan la misma, esa.
     const currency = parsed.currency || parsed.account?.currency || (currencies.length === 1 ? currencies[0] : 'PEN');
-    const account = parsed.account?.currency === currency ? parsed.account : null;
+    const learned = await findRule(parsed.description);
+    const ruleAccount = learned?.accountId && actives.find((a) => String(a._id) === String(learned.accountId));
+    const account = parsed.account?.currency === currency ? parsed.account : ruleAccount?.currency === currency ? ruleAccount : null;
     const date = parsed.date || now();
     const description = parsed.description.slice(0, 200);
 
@@ -175,7 +182,7 @@ async function handleExpenseText(ctx, text) {
     ]);
     const plan = matchRecurring(plans, monthExpenses, { merchant: description, currency, date });
 
-    let categoryId = parsed.category?._id || plan?.categoryId || null;
+    let categoryId = parsed.category?._id || plan?.categoryId || learned?.categoryId || null;
     let options = [];
     if (!categoryId) ({ categoryId, options } = await suggestCategory(description, categories));
 

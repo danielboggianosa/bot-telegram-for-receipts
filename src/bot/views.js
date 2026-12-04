@@ -12,7 +12,7 @@ const grid = (buttons, columns = 2) => Markup.inlineKeyboard(buttons, { columns 
 const editMenu = (id) => Markup.inlineKeyboard([
     [button('✏️ Categoría', 'ecat', id), button('💳 Cuenta', 'eacc', id)],
     [button('📝 Nota', 'note', id), button('✂️ Dividir', 'split', id)],
-    [button('🗑️ Deshacer', 'del', id)],
+    [button('👥 Compartir', 'shr', id), button('🗑️ Deshacer', 'del', id)],
 ]);
 
 const dayMonth = (date) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
@@ -42,6 +42,7 @@ function describe(t, names) {
     lines.push(`📅 ${t.date}`);
     if (t.merchant) lines.push(`🏪 ${t.merchant}`);
     if (t.note) lines.push(`📝 ${t.note}`);
+    if (t.shared) lines.push(`👥 ${t.shared.with} te ${t.shared.settledAt ? 'devolvió' : 'debe'} ${formatMoney(t.shared.amount, t.currency)}`);
     if (t.status === 'pending') lines.push('⏳ Por confirmar');
     return lines.join('\n');
 }
