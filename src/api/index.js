@@ -21,6 +21,7 @@ const { importExistingReceipts } = require('../services/receipts');
 const { loadOverview, reviewItems } = require('../services/overview');
 const { loadGoals } = require('../services/goals');
 const { settleShared } = require('../services/shared');
+const { previewStatement, importStatement } = require('../services/statements');
 const { loadCards, loadCashflow, loadNetWorth, openShared, runNotices } = require('../services/insights');
 const { merchantTotals, categoryByMonth } = require('../domain/insights');
 
@@ -29,7 +30,9 @@ const found = (res, doc) => (doc ? res.json(doc) : res.status(404).json({ error:
 
 function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false, webhook = null, cronSecret = '', allowedTelegramIds = [] }) {
     const app = express();
-    app.use(express.json({ limit: '100kb' }));
+    // La importación de estados de cuenta trae su propio límite, más amplio.
+    const json = express.json({ limit: '100kb' });
+    app.use((req, res, next) => (req.path === '/api/statements/import' ? next() : json(req, res, next)));
 
     // Va antes del panel: Telegram se identifica con su propio secreto, no con la clave.
     if (webhook) app.use('/api/telegram/webhook', telegramWebhook(webhook));
@@ -208,6 +211,17 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
         const result = await settleShared(req.params.id, { date, accountId: req.body?.accountId || null, amount });
         return result ? res.status(201).json(result) : found(res, null);
     });
+
+    // Estados de cuenta del banco: vista previa (archivo crudo) e importación de las filas elegidas.
+    api.post('/statements/preview', express.raw({ type: () => true, limit: '4mb' }), async (req, res) => {
+        check(Buffer.isBuffer(req.body) && req.body.length > 0, 'Elige un archivo');
+        const invert = req.query.invert === undefined ? undefined : req.query.invert === '1';
+        res.json(await previewStatement(req.body, {
+            accountId: req.query.accountId, filename: String(req.query.filename || ''), invert, today: today(timezone),
+        }));
+    });
+    api.post('/statements/import', express.json({ limit: '1mb' }), async (req, res) =>
+        res.json(await importStatement({ accountId: req.body?.accountId, rows: req.body?.rows })));
 
     // Tarjetas, flujo de caja, patrimonio y comparativas.
     const currencyOf = (req) => {

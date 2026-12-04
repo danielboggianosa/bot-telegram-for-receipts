@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 // "Categorías" -> "categorias": la sección va en la dirección (#/categorias).
-const slug = (name) => name.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+const slug = (name) => name.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/\s+/g, '-');
 
 // Sección actual según la dirección: sobrevive a recargar y funciona con atrás y adelante.
 export function usePage(names) {

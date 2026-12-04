@@ -52,11 +52,14 @@ const transactionSchema = new Schema({
         }, { _id: false }),
         default: null,
     },
+    // Fila del estado de cuenta del banco de la que salió este movimiento, para no importarla dos veces.
+    importKey: { type: String, default: undefined },
     // Ingreso que registra la devolución de un gasto compartido (el gasto original).
     sharedOf: ref('Transaction'),
     createdBy: { type: Number, default: null },
 }, { timestamps: true });
 transactionSchema.index({ receiptId: 1 }, { unique: true, sparse: true });
+transactionSchema.index({ importKey: 1 }, { unique: true, sparse: true });
 const Transaction = mongoose.model('Transaction', transactionSchema);
 
 // Compromiso mensual. No genera gastos: los pagos son movimientos vinculados a él.
