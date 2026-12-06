@@ -9,7 +9,7 @@ const { telegramWebhook } = require('./telegram');
 const { withLock, BusyError } = require('../services/locks');
 const { loadViews } = require('../services/periods');
 const { recurringReport, periodRecurring } = require('../domain/recurring');
-const { sumUsage, usageReport } = require('../domain/usage');
+const { usageReport } = require('../domain/usage');
 const { readImage } = require('../services/storage');
 const { accountBalances, accountStatement, creditStatus, budgetProgress, analyze } = require('../domain/finance');
 const { CURRENCIES } = require('../domain/money');
@@ -26,7 +26,7 @@ const { previewStatement, importStatement } = require('../services/statements');
 const { loadCards, loadCashflow, loadNetWorth, openShared, runNotices } = require('../services/insights');
 const { merchantTotals, categoryByMonth } = require('../domain/insights');
 const { receiptInsights } = require('../domain/receiptInsights');
-const { plainDecimals } = require('../domain/decimals');
+const { receiptDetail } = require('../domain/receiptDetail');
 
 const pick = (body, fields) => Object.fromEntries(Object.entries(body || {}).filter(([k]) => fields.includes(k)));
 const found = (res, doc) => (doc ? res.json(doc) : res.status(404).json({ error: 'No encontrado' }));
@@ -333,22 +333,7 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
         const receipt = await Receipt.findOne({ id: String(req.params.id) }, { chat: 0 }).lean();
         if (!receipt) return found(res, null);
         const calls = await AiUsage.find({ receiptId: receipt.id }).lean();
-        res.json({
-            id: receipt.id,
-            merchant: receipt.store?.name || '',
-            number: receipt.invoice?.number || '',
-            text: receipt.data_in_text || '',
-            hasImage: Boolean(receipt.image_key),
-            caption: receipt.caption || '',
-            store: receipt.store || null,
-            invoice: receipt.invoice || null,
-            payment: plainDecimals(receipt.payment || null),
-            client: receipt.client || null,
-            items: plainDecimals(receipt.items || []),
-            totals: plainDecimals(receipt.totals || null),
-            raw: receipt.raw || null,
-            usage: calls.length ? sumUsage(calls) : null,
-        });
+        res.json(receiptDetail(receipt, calls));
     });
     // Subida desde el panel: la imagen llega tal cual (el navegador la reduce) y el texto opcional en la cabecera.
     api.post('/receipts/upload', express.raw({ type: 'image/*', limit: '4mb' }), async (req, res) => {
