@@ -27,7 +27,7 @@ const Action = ({ icon, label, ...props }) => (
 );
 
 // Todas las tarjetas comparten estructura: título, monto, detalle y acciones al pie.
-function AccountCard({ account: a, statement: s, open, onView, onAdjust, onLimit, onToggle, onDates, onPay }) {
+function AccountCard({ account: a, statement: s, open, onView, onAdjust, onLimit, onToggle, onDates, onPay, onRename }) {
   const { tone, icon } = STYLES[a.kind];
   const { credit } = a;
   // Se redondea hacia abajo para no mostrar 100 % mientras quede línea disponible.
@@ -77,6 +77,7 @@ function AccountCard({ account: a, statement: s, open, onView, onAdjust, onLimit
  {a.kind === 'card' && !a.archived && <Action icon="money-check-dollar" label="Pagar" title="Pagar la tarjeta desde otra cuenta" onClick={onPay} />}
         {a.kind === 'card' && <Action icon="calendar-days" label="Fechas" title="Día de cierre y de pago" onClick={onDates} />}
         {a.kind === 'card' && <Action icon="gauge" label="Línea" title={a.creditLimit ? 'Cambiar línea' : 'Agregar línea'} onClick={onLimit} />}
+        <Action icon="pen" label="Renombrar" title="Cambiar el nombre de la cuenta" onClick={onRename} />
         <Action icon={a.archived ? 'box-open' : 'box-archive'} label={a.archived ? 'Reactivar' : 'Archivar'} onClick={onToggle} />
       </footer>
     </article>
@@ -107,6 +108,17 @@ function PayCardForm({ card, statement, accounts, onSave, onCancel }) {
   );
 }
 
+function RenameForm({ account, onSave, onCancel }) {
+  const submit = (event) => onSave({ name: formValues(event).name.trim() });
+  return (
+    <form className="grid" onSubmit={submit}>
+      <Field label="Nombre"><input name="name" required maxLength="60" defaultValue={account.name} /></Field>
+      <p className="muted wide">Los movimientos de la cuenta no cambian: solo se muestra con el nuevo nombre.</p>
+      <div className="actions"><button>Guardar</button><button type="button" className="link" onClick={onCancel}>Cancelar</button></div>
+    </form>
+  );
+}
+
 function CardDatesForm({ card, onSave, onCancel }) {
   const submit = (event) => {
     const values = formValues(event);
@@ -126,6 +138,7 @@ export default function Accounts({ month }) {
   const { data, error, reload } = useData(['/accounts', '/cards']);
   const [paying, setPaying] = useState(null);
   const [dating, setDating] = useState(null);
+  const [renaming, setRenaming] = useState(null);
   const [selectedId, setSelectedId] = useState('');
   const [kind, setKind] = useState('cash');
   const [creating, setCreating] = useState(false);
@@ -144,6 +157,11 @@ export default function Accounts({ month }) {
   const saveDates = (body) => run(async () => {
     await api(`/accounts/${dating._id}`, { method: 'PATCH', body });
     setDating(null);
+    reload();
+  });
+  const rename = (body) => run(async () => {
+    await api(`/accounts/${renaming._id}`, { method: 'PATCH', body });
+    setRenaming(null);
     reload();
   });
   const selected = accounts.find((a) => a._id === selectedId);
@@ -247,11 +265,14 @@ export default function Accounts({ month }) {
       {dating && <Modal title={`Fechas de ${dating.name}`} onClose={() => setDating(null)}>
         <CardDatesForm card={dating} onSave={saveDates} onCancel={() => setDating(null)} />
       </Modal>}
+      {renaming && <Modal title={`Renombrar ${renaming.name}`} onClose={() => setRenaming(null)}>
+        <RenameForm account={renaming} onSave={rename} onCancel={() => setRenaming(null)} />
+      </Modal>}
       {actionError}
       <section className="account-grid">
         {[...accounts].sort(byAmount).map((a) => (
           <AccountCard key={a._id} account={a} statement={statements.get(a._id)} open={a._id === selectedId}
-            onPay={() => setPaying(a)} onDates={() => setDating(a)}
+            onPay={() => setPaying(a)} onDates={() => setDating(a)} onRename={() => setRenaming(a)}
             onView={() => setSelectedId(a._id === selectedId ? '' : a._id)}
             onAdjust={() => adjust(a)} onLimit={() => changeLimit(a)} onToggle={() => toggle(a)} />
         ))}

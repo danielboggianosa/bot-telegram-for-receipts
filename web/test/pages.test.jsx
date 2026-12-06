@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import App, { PAGE_NAMES } from '../src/App';
-import { missing } from './setup';
+import { missing, sent } from './setup';
 
 const slug = (name) => name.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/\s+/g, '-');
 
@@ -38,6 +38,19 @@ describe('pantallas del panel', () => {
     expect(within(dialog).getByText('Galletas Oreo', { exact: false })).toBeTruthy();
     expect(within(dialog).getAllByText('45.5').length).toBeGreaterThan(0);
     expect(dialog.textContent).not.toContain('numberDecimal');
+    expect(crashes).toEqual([]);
+  });
+
+  it('una cuenta se puede renombrar', async () => {
+    const { main, crashes, done } = await openPage('Cuentas');
+    within(main).getAllByRole('button', { name: /Renombrar/ })[0].click();
+    const dialog = await screen.findByRole('dialog');
+    const input = within(dialog).getByLabelText('Nombre');
+    fireEvent.change(input, { target: { value: '  BCP Sueldo  ' } });
+    fireEvent.submit(input.form);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    done();
+    expect(sent[0]).toMatchObject({ method: 'PATCH', path: expect.stringMatching(/^\/accounts\/a\d$/), body: { name: 'BCP Sueldo' } });
     expect(crashes).toEqual([]);
   });
 });
