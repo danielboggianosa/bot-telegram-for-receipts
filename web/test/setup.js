@@ -4,6 +4,8 @@ import { routes } from './fixtures';
 
 // Las rutas que la pantalla pidió y no tienen datos de ejemplo: la prueba falla para que se agreguen.
 export const missing = new Set();
+// Lo que la pantalla envió a la API (cambios), para revisarlo en las pruebas.
+export const sent = [];
 
 // jsdom no implementa <dialog>.
 HTMLDialogElement.prototype.showModal ??= function showModal() { this.setAttribute('open', ''); };
@@ -11,14 +13,19 @@ HTMLDialogElement.prototype.close ??= function close() { this.removeAttribute('o
 
 beforeEach(() => {
   missing.clear();
+  sent.length = 0;
   localStorage.setItem('panelToken', 'prueba');
   sessionStorage.clear();
   window.scrollTo = () => {};
   URL.createObjectURL ??= () => 'blob:prueba';
   URL.revokeObjectURL ??= () => {};
-  vi.stubGlobal('fetch', async (input) => {
+  vi.stubGlobal('fetch', async (input, init = {}) => {
     const url = new URL(String(input), 'http://panel.test');
     const path = url.pathname.replace(/^\/api/, '');
+    if (init.method && init.method !== 'GET') {
+      sent.push({ method: init.method, path, body: init.body ? JSON.parse(init.body) : null });
+      return new Response('{}', { status: 200 });
+    }
     const handler = routes[path];
     if (!handler) {
       missing.add(path);

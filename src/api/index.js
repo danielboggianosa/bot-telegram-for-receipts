@@ -96,6 +96,7 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
         const current = await Account.findById(req.params.id).lean();
         if (!current) return found(res, null);
         checkAmounts(data, current.kind);
+        if ('name' in data) check(typeof data.name === 'string' && data.name.trim(), 'Escribe un nombre para la cuenta');
         found(res, await Account.findByIdAndUpdate(req.params.id, data, { returnDocument: 'after', runValidators: true }));
     });
 

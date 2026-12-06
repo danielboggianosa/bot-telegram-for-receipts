@@ -90,9 +90,10 @@ section.card > h2:first-child, .card.grid > h2 { margin: -1.25rem -1.25rem 1rem;
 .account strong.error { color: var(--danger-text); }
 .account-detail { display: flex; flex-direction: column; gap: 0.15rem; margin-top: auto; font-size: 0.85rem; color: var(--gray-600); overflow-wrap: anywhere; }
 .account-detail .bar { margin: 0 0 0.35rem; }
-.account footer { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border-top: 1px solid var(--border); background: var(--gray-100); }
+.account footer { display: flex; flex-wrap: wrap; gap: 1px; border-top: 1px solid var(--border); background: var(--border); }
+.account footer button { flex: 1 1 4.75rem; }
+.account footer span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .account footer button { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; min-width: 0; padding: 0.55rem 0.15rem; border: 0; border-radius: 0; background: transparent; color: var(--link); font-size: 0.72rem; }
-.account footer button + button { border-left: 1px solid var(--border); }
 .account footer button:hover { background: var(--gray-200); }
 .account footer button:focus-visible { outline-offset: -3px; }
 .account.archived .account-body { opacity: 0.55; }
@@ -584,7 +585,7 @@ tr:hover td { background: #2b3139; }
 dialog { background: #1e2329; color: #eaecef; border: 1px solid #2b3139; border-radius: 12px; }
 
 /* Botones dentro de tarjetas de cuenta: secundarios, el amarillo queda para la acción principal. */
-:is(main, .topbar) .account footer button:not(.link):not(.secondary) { background: transparent; color: #eaecef; border-radius: 0; height: auto; padding: 0.55rem 0.15rem; font-size: 0.72rem; font-weight: 500; }
+:is(main, .topbar) .account footer button:not(.link):not(.secondary) { background: #1e2329; color: #eaecef; border-radius: 0; height: auto; padding: 0.55rem 0.15rem; font-size: 0.72rem; font-weight: 500; }
 :is(main, .topbar) .account footer button:not(.link):not(.secondary):hover { background: #2b3139; color: #fcd535; }
 :is(main, .topbar) .more-menu button:not(.link):not(.secondary) { background: transparent; color: #eaecef; height: auto; padding: 0.75rem 1rem; border-radius: 6px; font-weight: 500; justify-content: flex-start; }
 :is(main, .topbar) .more-menu button:not(.link):not(.secondary):hover, :is(main, .topbar) .more-menu button.active:not(.link) { background: #2b3139; color: #fcd535; }
