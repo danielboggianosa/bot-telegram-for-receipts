@@ -44,6 +44,10 @@ const PAGES = {
   Datos: { Component: Data, icon: 'database', filters: [], headerOnMobile: true },
 };
 
+// eslint-disable-next-line no-undef
+const VERSION = __APP_VERSION__;
+const Version = ({ className = '' }) => <p className={`app-version ${className}`} title="Versión de la app">{VERSION}</p>;
+
 const Brand = () => (
   <div className="brand"><span className="brand-icon"><Icon name="coins" /></span><span>Mis finanzas</span></div>
 );
@@ -73,6 +77,7 @@ function Login({ onLogin }) {
         </label>
         <button>Entrar</button>
         {error}
+        <Version />
       </form>
     </div>
   );
@@ -117,6 +122,7 @@ function MoreMenu({ page, goTo, onLogout, install }) {
             ))}
             {install && <button type="button" onClick={() => pick(install)}><Icon name="download" /> Instalar app</button>}
             <button type="button" onClick={() => pick(onLogout)}><Icon name="right-from-bracket" /> Salir</button>
+            <Version />
           </nav>
         </>
       )}
@@ -149,6 +155,7 @@ function Panel({ onLogout }) {
               onClick={() => goTo(name)}><Icon name={icon} /><span>{name}</span></button>
           ))}
         </nav>
+        <Version className="desktop-only" />
       </aside>
       <div className="content">
         <header className="topbar">
