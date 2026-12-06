@@ -149,7 +149,13 @@ td { vertical-align: middle; }
 .actions-head { text-align: right; }
 .movements th, .movements td { padding: 0.65rem 0.5rem; }
 .movements .c-date { font-variant-numeric: tabular-nums; color: var(--gray-600); }
-.movements .c-detail { min-width: 11rem; max-width: 18rem; white-space: normal; overflow-wrap: anywhere; font-weight: 700; color: var(--gray-900); }
+.movements .c-merchant { min-width: 9rem; max-width: 14rem; white-space: normal; overflow-wrap: anywhere; font-weight: 700; color: var(--gray-900); }
+.movements .c-detail { min-width: 9rem; max-width: 18rem; white-space: normal; overflow-wrap: anywhere; color: var(--gray-700); }
+.receipt-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 0.75rem; margin: 0.75rem 0; }
+.receipt-facts dt { font-weight: 700; }
+.receipt-facts dd { margin: 0; font-size: 0.85rem; overflow-wrap: anywhere; }
+.receipt-items { list-style: none; padding: 0; }
+.receipt-items li { display: flex; justify-content: space-between; gap: 1rem; font-size: 0.85rem; }
 .movements .c-amount { font-weight: 800; }
 .badge { display: inline-block; padding: 0.1rem 0.55rem; border-radius: 1rem; font-size: 0.72rem; font-weight: 800; white-space: nowrap; background: var(--gray-200); color: var(--gray-800); }
 .badge.expense { background: var(--tint-danger); color: var(--danger-text); }
@@ -250,6 +256,9 @@ body:has(dialog[open]) { overflow: hidden; }
   .cards tr:hover { background: none; }
   .cards td { padding: 0; border: 0; white-space: normal; overflow-wrap: anywhere; font-size: 0.8rem; color: var(--gray-600); }
   .cards .c-detail { grid-area: detail; font-size: 0.95rem; font-weight: 700; color: var(--gray-900); }
+  .cards.movements tr { grid-template-areas: "merchant merchant merchant amount" "detail detail detail detail" "date type type balance" "category category account account" "actions actions actions actions"; }
+  .cards .c-merchant { grid-area: merchant; font-size: 0.95rem; font-weight: 700; color: var(--gray-900); }
+  .cards.movements .c-detail { font-size: 0.8rem; font-weight: 400; color: var(--gray-600); }
   .cards .c-amount { grid-area: amount; font-size: 0.95rem; font-weight: 800; color: var(--gray-900); white-space: nowrap; }
   .cards .c-amount.in { color: var(--success-text); }
   .cards .c-date { grid-area: date; }
@@ -263,7 +272,7 @@ body:has(dialog[open]) { overflow: hidden; }
   .cards .row-actions { margin-top: 0.5rem; }
   .cards .row-action { flex: 1; width: auto; height: 2.75rem; font-size: 0.8rem; }
   .cards .row-action span { display: inline; }
-  .movements .c-detail { min-width: 0; max-width: none; }
+  .movements .c-detail, .movements .c-merchant { min-width: 0; max-width: none; }
 
   /* Formularios como panel inferior */
   input, select { font-size: 16px; min-height: 2.75rem; }
@@ -348,7 +357,12 @@ button.destructive { background: var(--danger-text); border-color: var(--danger-
 .calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.25rem; }
 .calendar .weekday { text-align: center; font-size: 0.7rem; font-weight: 700; color: var(--gray-600); }
 .calendar .day { min-height: 2.75rem; padding: 0.2rem 0.3rem; border-radius: var(--radius); background: var(--gray-100); display: flex; flex-direction: column; justify-content: space-between; }
+.calendar .day { border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.calendar .day:hover { background: var(--tint-primary); }
+.calendar .day.selected { outline: 2px solid var(--primary); background: var(--primary); color: #fff; opacity: 1; }
 .calendar .day.past { opacity: 0.55; }
+.agenda-filter { display: flex; gap: 0.5rem; align-items: center; margin: 0.75rem 0 0; }
+.agenda-filter .link { margin-left: auto; }
 .calendar .day.today { outline: 2px solid var(--primary); background: var(--tint-primary); opacity: 1; }
 .calendar .number { font-size: 0.75rem; font-weight: 700; }
 .calendar .dots { display: flex; flex-wrap: wrap; gap: 2px; align-items: center; font-size: 0.7rem; color: var(--success-text); }

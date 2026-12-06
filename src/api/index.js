@@ -18,6 +18,7 @@ const { periodsOverlap, countdown } = require('../domain/cycle');
 const { ValidationError, check } = require('../domain/validation');
 const { createTransaction, updateTransaction, FIELDS } = require('../services/transactions');
 const { importExistingReceipts } = require('../services/receipts');
+const { processReceiptImage } = require('../services/receiptImage');
 const { loadOverview, reviewItems } = require('../services/overview');
 const { loadGoals } = require('../services/goals');
 const { settleShared } = require('../services/shared');
@@ -323,7 +324,27 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
             number: receipt.invoice?.number || '',
             text: receipt.data_in_text || '',
             hasImage: Boolean(receipt.image_key),
+            caption: receipt.caption || '',
+            store: receipt.store || null,
+            invoice: receipt.invoice || null,
+            payment: receipt.payment || null,
+            client: receipt.client || null,
+            items: receipt.items || [],
+            totals: receipt.totals || null,
+            raw: receipt.raw || null,
             usage: calls.length ? sumUsage(calls) : null,
+        });
+    });
+    // Subida desde el panel: la imagen llega tal cual (el navegador la reduce) y el texto opcional en la cabecera.
+    api.post('/receipts/upload', express.raw({ type: 'image/*', limit: '4mb' }), async (req, res) => {
+        if (!Buffer.isBuffer(req.body) || !req.body.length) throw new ValidationError('Adjunta una imagen');
+        const caption = decodeURIComponent(String(req.get('x-caption') || '')).slice(0, 1000);
+        const result = await processReceiptImage(req.body, { caption, today: today(timezone) });
+        const status = { unreadable: 422, duplicate: 409 }[result.status] || 200;
+        res.status(status).json({
+            status: result.status, message: result.message || '', detail: result.detail || '',
+            receiptId: result.receipt?.id || result.duplicate?.id || null,
+            transaction: result.transaction || null, suggested: result.suggested || [], unsure: Boolean(result.unsure),
         });
     });
     // La imagen pasa por el servidor: el bucket sigue privado y se exige la clave del panel.

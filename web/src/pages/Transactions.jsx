@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import ReceiptUpload from './ReceiptUpload';
 import { api, byId, money, todayDate, useData } from '../lib';
 import AmountInput from '../AmountInput';
 import { amountToCents } from '../amount';
@@ -261,14 +262,15 @@ export default function Transactions({ month }) {
     <div className="scroll"><table className="cards movements">
       <thead><tr>{selectable && <th className="c-pick"><input type="checkbox" aria-label="Elegir todos"
         checked={editable.length > 0 && chosen.length === editable.length}
-        onChange={() => setSelected(chosen.length === editable.length ? new Set() : new Set(editable.map((t) => t._id)))} /></th>}<th>Fecha</th><th>Tipo</th><th>Detalle</th><th>Categoría</th><th>Cuenta</th><th className="num">Monto</th><th className="actions-head">Acciones</th></tr></thead>
+        onChange={() => setSelected(chosen.length === editable.length ? new Set() : new Set(editable.map((t) => t._id)))} /></th>}<th>Fecha</th><th>Tipo</th><th>Comercio</th><th>Detalle</th><th>Categoría</th><th>Cuenta</th><th className="num">Monto</th><th className="actions-head">Acciones</th></tr></thead>
       <tbody>{rows.map((t) => (
         <tr key={t._id} className={selected.has(t._id) ? 'selected' : ''}>
           {selectable && <td className="c-pick">{t.type !== 'adjustment' && (
             <input type="checkbox" aria-label={`Elegir ${t.merchant || t.note || t.date}`} checked={selected.has(t._id)} onChange={() => toggle(t._id)} />)}</td>}
           <td className="c-date">{t.date}</td>
           <td className="c-type"><span className={`badge ${t.type}`}>{LABELS[t.type]}</span></td>
-          <td className="c-detail">{t.merchant || t.note || '—'}{t.merchant && t.note && <small className="note">{t.note}</small>}{t.recurringId && <span className="badge recurring"><Icon name="rotate" /> Recurrente</span>}{t.shared && <span className={`badge shared ${t.shared.settledAt ? 'settled' : ''}`}><Icon name="user-group" /> {t.shared.with} {t.shared.settledAt ? 'pagó' : 'debe'} {money(t.shared.amount, t.currency)}</span>}</td>
+          <td className="c-merchant">{t.merchant || '—'}</td>
+          <td className="c-detail">{t.note || (t.merchant ? '' : '—')}{t.recurringId && <span className="badge recurring"><Icon name="rotate" /> Recurrente</span>}{t.shared && <span className={`badge shared ${t.shared.settledAt ? 'settled' : ''}`}><Icon name="user-group" /> {t.shared.with} {t.shared.settledAt ? 'pagó' : 'debe'} {money(t.shared.amount, t.currency)}</span>}</td>
           <td className="c-category"><CategoryCell transaction={t} names={categoryNames} /></td>
           <td className="c-account">{accountNames.get(t.accountId)?.name || '—'}{t.toAccountId && ` → ${accountNames.get(t.toAccountId)?.name}`}</td>
           <td className={`num c-amount ${t.type === 'income' ? 'in' : ''}`}>{amountText(t)}</td>
@@ -290,6 +292,7 @@ export default function Transactions({ month }) {
     <>
       {actionError}
       <NewButton label="Nuevo movimiento" onClick={() => openForm(null)} />
+      <div className="page-tools"><ReceiptUpload onDone={reload} onReview={openForm} /></div>
       {receiptId && <ReceiptViewer id={receiptId} onClose={() => setReceiptId(null)} />}
       {(creating || editing) && (
         <Modal title={editing ? 'Editar movimiento' : 'Nuevo movimiento'} onClose={close}>

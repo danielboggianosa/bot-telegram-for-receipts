@@ -33,10 +33,32 @@ test('inicio: disponible, ritmo, proyección y comparación', () => {
     assert.equal(result.window.daysLeft, 5);
     assert.equal(result.dailyAllowance, Math.floor(580 / 6));
     assert.equal(result.expectedByNow, 550);
-    assert.equal(result.projectedClose, 1240);
+    assert.equal(result.projectedClose, 620 + 155 * 6);
     assert.equal(result.previousByNow, 300);
     assert.equal(result.previousSpent, 300);
     assert.deepEqual(result.alerts.map((a) => a.categoryId), ['b']);
     assert.equal(result.series[9].current, null);
     assert.equal(result.series[4].current, 620);
+});
+
+test('inicio: gasto por día fijo durante el día y proyección con fijos', () => {
+    const base = {
+        window: { start: '2026-12-01', end: '2026-12-10' }, previous: null, today: '2026-12-05', currency: 'PEN',
+        upcoming: [{ date: '2026-12-08', amount: 300 }],
+    };
+    const line = (spent) => [{ categoryId: 'a', currency: 'PEN', limit: 1600, spent, level: 'ok' }];
+    const before = [tx('2026-12-01', 500, { recurringId: 'r' }), tx('2026-12-02', 100), tx('2026-12-04', 100)];
+    const morning = buildOverview({ ...base, lines: line(700), transactions: before });
+    const night = buildOverview({ ...base, lines: line(760), transactions: [...before, tx('2026-12-05', 60)] });
+    assert.equal(morning.dailyAllowance, Math.floor(900 / 6));
+    assert.equal(night.dailyAllowance, morning.dailyAllowance);
+    assert.equal(night.spentToday, 60);
+    // variable 200 en 4 días = 50/día; fijo de 300 el día 8.
+    assert.equal(morning.variableRate, 50);
+    assert.equal(morning.projectedClose, 700 + 50 * 6 + 300);
+    assert.equal(morning.series[6].forecast, 700 + 50 * 3);
+    assert.equal(morning.series[7].forecast, 700 + 50 * 4 + 300);
+    assert.equal(morning.series[3].forecast, null);
+    assert.equal(night.projectedClose, 760 + 50 * 5 + 300);
+    assert.equal(morning.expenses.length, 3);
 });
