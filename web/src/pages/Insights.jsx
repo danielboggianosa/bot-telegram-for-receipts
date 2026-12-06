@@ -12,6 +12,62 @@ function Change({ last, average, show }) {
   return <span className={diff > 0 ? 'error' : 'positive'} title={`Promedio anterior: ${show(average)}`}>{diff > 0 ? '▲' : '▼'} {Math.abs(percent)}%</span>;
 }
 
+// Lo que se puede saber de los comprobantes: productos, formas de pago y dónde está más barato.
+function ReceiptInsights({ currency, from, to, show }) {
+  const { data, error } = useData([`/insights/receipts?currency=${currency}&from=${from}&to=${to}`]);
+  if (!data) return <Status error={error} />;
+  const [r] = data;
+  const topProduct = r.products[0]?.total || 0;
+  const topPayment = r.payments[0]?.total || 0;
+  return (
+    <>
+      <section className="card">
+        <h2>Productos en los que más gastas</h2>
+        <p className="muted">Según el detalle de {r.withItems} de {r.receipts} comprobantes con foto. Los registrados a mano no tienen productos.</p>
+        {!r.products.length && <p className="muted">Aún no hay productos leídos en esas fechas.</p>}
+        <ul className="ranking">
+          {r.products.map((p) => (
+            <li key={p.name}>
+              <div className="ranking-head"><b>{p.name}</b><span><b>{show(p.total)}</b> <small className="muted">· {p.times} {p.times === 1 ? 'compra' : 'compras'} · prom. {show(p.average)} c/u · {p.stores.map((s) => s.store).join(', ')}</small></span></div>
+              <Bar value={p.total} max={topProduct} />
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section className="card">
+        <h2>Por forma de pago</h2>
+        {!r.payments.length && <p className="muted">Sin comprobantes en esas fechas.</p>}
+        <ul className="ranking">
+          {r.payments.map((p) => (
+            <li key={p.label}>
+              <div className="ranking-head"><b>{p.label}</b><span><b>{show(p.total)}</b> <small className="muted">· {p.count} {p.count === 1 ? 'pago' : 'pagos'}</small></span></div>
+              <Bar value={p.total} max={topPayment} />
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section className="card">
+        <h2>Mismo producto, distinto precio</h2>
+        <p className="muted">Último precio unitario visto en cada tienda.</p>
+        {!r.compare.length && <p className="muted">Todavía no hay productos comprados en más de una tienda.</p>}
+        {r.compare.length > 0 && (
+          <div className="scroll"><table>
+            <thead><tr><th>Producto</th><th>Más barato</th><th>Más caro</th><th className="num">Diferencia</th></tr></thead>
+            <tbody>{r.compare.map((p) => (
+              <tr key={p.name}>
+                <td><b>{p.name}</b></td>
+                <td>{p.cheapest.store} · {show(p.cheapest.last)}</td>
+                <td>{p.priciest.store} · {show(p.priciest.last)}</td>
+                <td className="num error">+{show(p.difference)}</td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+        )}
+      </section>
+    </>
+  );
+}
+
 export default function Insights({ currency }) {
   const year = todayDate().slice(0, 4);
   const [from, setFrom] = useState(`${year}-01-01`);
@@ -61,6 +117,7 @@ export default function Insights({ currency }) {
           </table>
         </div>
       </section>
+      <ReceiptInsights currency={currency} from={from} to={to} show={show} />
     </>
   );
 }

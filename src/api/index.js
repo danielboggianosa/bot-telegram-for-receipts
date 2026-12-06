@@ -25,6 +25,7 @@ const { settleShared } = require('../services/shared');
 const { previewStatement, importStatement } = require('../services/statements');
 const { loadCards, loadCashflow, loadNetWorth, openShared, runNotices } = require('../services/insights');
 const { merchantTotals, categoryByMonth } = require('../domain/insights');
+const { receiptInsights } = require('../domain/receiptInsights');
 
 const pick = (body, fields) => Object.fromEntries(Object.entries(body || {}).filter(([k]) => fields.includes(k)));
 const found = (res, doc) => (doc ? res.json(doc) : res.status(404).json({ error: 'No encontrado' }));
@@ -243,6 +244,19 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
             date: { $gte: from < `${months[0]}-01` ? from : `${months[0]}-01` } }).lean();
         res.json({ from, to, months, merchants: merchantTotals(transactions, { currency, from, to, limit: 20 }),
             categories: categoryByMonth(transactions, { currency, months }) });
+    });
+
+    // Productos, formas de pago y precios por tienda, leídos de los comprobantes.
+    api.get('/insights/receipts', async (req, res) => {
+        const currency = currencyOf(req);
+        const date = today(timezone);
+        const from = isDate(req.query.from) ? req.query.from : `${date.slice(0, 4)}-01-01`;
+        const to = isDate(req.query.to) ? req.query.to : date;
+        const transactions = await Transaction.find({ type: 'expense', status: 'confirmed', currency,
+            date: { $gte: from, $lte: to }, receiptId: { $ne: null } }).lean();
+        const list = await Receipt.find({ id: { $in: transactions.map((t) => t.receiptId) } },
+            { id: 1, store: 1, payment: 1, items: 1 }).lean();
+        res.json(receiptInsights(transactions, new Map(list.map((r) => [r.id, r])), { currency, from, to }));
     });
 
     // Las escrituras van de una en una, también entre instancias, para que no se creen periodos cruzados.

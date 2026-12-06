@@ -154,8 +154,8 @@ function Panel({ onLogout }) {
             <button key={name} className={`${name === page ? 'active' : ''} ${headerOnMobile ? 'desktop-only' : ''}`} aria-current={name === page ? 'page' : undefined}
               onClick={() => goTo(name)}><Icon name={icon} /><span>{name}</span></button>
           ))}
+          <Version className="desktop-only" />
         </nav>
-        <Version className="desktop-only" />
       </aside>
       <div className="content">
         <header className="topbar">
