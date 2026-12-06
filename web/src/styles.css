@@ -485,3 +485,102 @@ h2 button.link { float: right; font-size: 0.85rem; font-weight: 600; }
 .statement-import select { max-width: 12rem; }
 .batch-bar { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: space-between; margin-bottom: 0.75rem; }
 .import-kind { display: flex; gap: 0.35rem; flex-wrap: wrap; }
+
+/* Diseño: lienzo casi negro, un único acento amarillo, números tabulares y superficies planas. */
+:root[data-theme] {
+  color-scheme: dark;
+  /* Acento único: amarillo con texto negro. Verde/rojo solo para subidas y bajadas. */
+  --primary: #fcd535; --primary-dark: #f0b90b; --link: #fcd535; --primary-text: #fcd535;
+  --success: #0ecb81; --danger: #f6465d; --warning: #fcd535; --info: #3b82f6;
+  --success-text: #0ecb81; --danger-text: #f6465d; --warning-text: #fcd535; --info-text: #7fb0ff;
+  /* Superficies: canvas → tarjeta → elevado. Los bordes son el mismo tono que el escalón elevado. */
+  --gray-100: #0b0e11; --gray-200: #2b3139; --gray-300: #2b3139; --gray-600: #707a8a; --gray-800: #eaecef; --gray-900: #ffffff;
+  --surface: #1e2329; --border: #2b3139; --input-border: #2b3139;
+  --tint-primary: #2b2a1a; --tint-success: rgb(14 203 129 / 12%); --tint-danger: rgb(246 70 93 / 12%); --tint-warning: #2b2a1a;
+  --selected: #2b3139; --focus: rgb(59 130 246 / 50%);
+  --radius: 6px; --shadow: none;
+  --num: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font: 14px/1.5 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+body { background: #0b0e11; color: #eaecef; }
+h1 { font-size: 2rem; font-weight: 700; letter-spacing: -0.02em; color: #fff; }
+h2 { color: #fff !important; font-weight: 600; font-size: 1.15rem; }
+.muted, small { color: #707a8a; }
+
+/* Navegación: barra lateral del color del lienzo, activo en elevado con marca amarilla. */
+.sidebar { background: #0b0e11; color: #eaecef; border-right: 1px solid #2b3139; flex-basis: 14.5rem; }
+.brand { justify-content: flex-start; padding: 0 1.25rem; min-height: 4rem; color: #fcd535; font-weight: 700; letter-spacing: 0.04em; border-bottom: 1px solid #2b3139; }
+.brand-icon { transform: none; font-size: 1.2rem; }
+.sidebar nav { padding: 0.5rem; gap: 2px; }
+.sidebar nav button { color: #929aa5; padding: 0.6rem 0.75rem; border-radius: 8px; font-weight: 500; }
+.sidebar nav button:hover { background: #1e2329; color: #fff; }
+.sidebar nav button.active { background: #2b3139; color: #fff; font-weight: 600; box-shadow: inset 3px 0 0 #fcd535; }
+.sidebar nav button.active i { color: #fcd535; opacity: 1; }
+.topbar { background: #0b0e11; min-height: 4rem; box-shadow: none; border-bottom: 1px solid #2b3139; }
+
+/* Botones: primario amarillo con texto negro; secundario en superficie de tarjeta. */
+:is(main, .topbar, dialog, .login) button:not(.link) { height: 2.5rem; padding: 0 1.25rem; border-radius: 6px; font-weight: 600; border: 0; }
+:is(main, .topbar, dialog, .login) button:not(.link):not(.secondary) { background: #fcd535; color: #181a20; }
+:is(main, .topbar, dialog, .login) button:not(.link):not(.secondary):hover,
+:is(main, .topbar, dialog, .login) button:not(.link):not(.secondary):active { background: #f0b90b; }
+:is(main, .topbar, dialog, .login) button:not(.link):disabled { background: #3a3a1f; color: #707a8a; }
+:is(main, .topbar, dialog) button.secondary { background: #2b3139; color: #fff; }
+.new-button { border-radius: 9999px !important; padding: 0 1.5rem !important; }
+button.link { color: #fcd535; }
+input, select { background: #1e2329; border: 1px solid #2b3139; color: #fff; border-radius: 8px; height: 2.5rem; }
+input:focus, select:focus { border-color: #fcd535; box-shadow: 0 0 0 2px rgb(59 130 246 / 50%); }
+
+/* Tarjetas planas: escalón de color, sin sombra. */
+.card { background: #1e2329; border: 0; border-radius: 12px; padding: 1.5rem; margin-bottom: 1rem; }
+section.card > h2:first-child, .card.grid > h2 { background: transparent; border-bottom: 1px solid #2b3139; margin: -1.5rem -1.5rem 1rem; padding: 1rem 1.5rem; }
+.tiles { gap: 0 1rem; }
+.stat { border-left: 0; align-items: flex-start; }
+.stat-label { text-transform: none; font-weight: 500; font-size: 0.85rem; color: #929aa5; }
+.stat-icon { font-size: 1rem; color: #707a8a; }
+/* Números: fuente tabular; el monto principal en amarillo como "stat callout". */
+:is(.tiles strong, .num, .c-amount, .agenda-end b, .total b) { font-family: var(--num); font-variant-numeric: tabular-nums; }
+.tiles strong { display: block; margin: 0.25rem 0; font-size: 2rem; font-weight: 700; letter-spacing: -0.02em; color: #fff; }
+.tiles .stat:first-child strong { color: #fcd535; }
+.tiles strong.error { color: #f6465d; }
+
+/* Tablas: cabecera apagada, divisores finos; ingresos verdes y gastos en blanco. */
+th { color: #707a8a; font-weight: 500; font-size: 0.8rem; border-bottom: 1px solid #2b3139; }
+td { border-bottom: 1px solid #2b3139; }
+tr:hover td { background: #2b3139; }
+.num.in, .c-amount.in { color: #0ecb81; }
+.badge { border-radius: 4px; font-weight: 600; background: #2b3139; color: #eaecef; }
+.badge.expense { background: transparent; color: #f6465d; padding-left: 0; }
+.badge.income { background: transparent; color: #0ecb81; padding-left: 0; }
+.badge.transfer { background: transparent; color: #929aa5; padding-left: 0; }
+.badge.recurring { background: #2b2a1a; color: #fcd535; }
+
+/* Barras y gráfico. */
+.bar { background: #2b3139; border-radius: 4px; height: 0.5rem; }
+.bar div { background: #fcd535; }
+.bar div.ok, .bar div.income { background: #0ecb81; }
+.bar div.exceeded { background: #f6465d; }
+.chart polyline.current { stroke: #fcd535; }
+.chart circle.current { fill: #fcd535; }
+.chart .key.current { background: #fcd535; }
+
+/* Calendario. */
+.calendar .day { background: #2b3139; border-radius: 8px; color: #eaecef; }
+.calendar .day:hover { background: #474d57; }
+.calendar .day.today { outline: 2px solid #fcd535; background: #2b2a1a; }
+.calendar .day.selected { background: #fcd535; color: #181a20; outline: 0; }
+
+/* Acciones de fila: discretas, para que el amarillo quede solo en la acción principal. */
+:is(main, .topbar) button.row-action:not(.secondary):not(.link) { background: transparent; color: #929aa5; height: 2rem; padding: 0 0.5rem; border-radius: 4px; }
+:is(main, .topbar) button.row-action:not(.secondary):not(.link):hover { background: #2b3139; color: #fff; }
+:is(main, .topbar) button.row-action:not(.secondary).danger:hover { color: #f6465d; }
+:is(main, .topbar) button.row-action:not(.secondary).ok { color: #fcd535; }
+
+/* Diálogos: superficie de tarjeta. */
+dialog { background: #1e2329; color: #eaecef; border: 1px solid #2b3139; border-radius: 12px; }
+
+/* Botones dentro de tarjetas de cuenta: secundarios, el amarillo queda para la acción principal. */
+:is(main, .topbar) .account footer button:not(.link):not(.secondary) { background: transparent; color: #eaecef; border-radius: 0; height: auto; padding: 0.55rem 0.15rem; font-size: 0.72rem; font-weight: 500; }
+:is(main, .topbar) .account footer button:not(.link):not(.secondary):hover { background: #2b3139; color: #fcd535; }
+:is(main, .topbar) .more-menu button:not(.link):not(.secondary) { background: transparent; color: #eaecef; height: auto; padding: 0.75rem 1rem; border-radius: 6px; font-weight: 500; justify-content: flex-start; }
+:is(main, .topbar) .more-menu button:not(.link):not(.secondary):hover, :is(main, .topbar) .more-menu button.active:not(.link) { background: #2b3139; color: #fcd535; }
+.more-menu { background: #1e2329 !important; border: 1px solid #2b3139; }
