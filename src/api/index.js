@@ -26,6 +26,7 @@ const { previewStatement, importStatement } = require('../services/statements');
 const { loadCards, loadCashflow, loadNetWorth, openShared, runNotices } = require('../services/insights');
 const { merchantTotals, categoryByMonth } = require('../domain/insights');
 const { receiptInsights } = require('../domain/receiptInsights');
+const { plainDecimals } = require('../domain/decimals');
 
 const pick = (body, fields) => Object.fromEntries(Object.entries(body || {}).filter(([k]) => fields.includes(k)));
 const found = (res, doc) => (doc ? res.json(doc) : res.status(404).json({ error: 'No encontrado' }));
@@ -341,10 +342,10 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
             caption: receipt.caption || '',
             store: receipt.store || null,
             invoice: receipt.invoice || null,
-            payment: receipt.payment || null,
+            payment: plainDecimals(receipt.payment || null),
             client: receipt.client || null,
-            items: receipt.items || [],
-            totals: receipt.totals || null,
+            items: plainDecimals(receipt.items || []),
+            totals: plainDecimals(receipt.totals || null),
             raw: receipt.raw || null,
             usage: calls.length ? sumUsage(calls) : null,
         });
