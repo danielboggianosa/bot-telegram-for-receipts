@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { api, byId, dayMonth, days, money, shortDate, useData } from '../lib';
 import { Bar, Icon, Stat, Status, useAction } from '../ui';
 import { PeriodHeader } from './PayPeriod';
 import { GoalCard } from './Goals';
+import ReceiptUpload from './ReceiptUpload';
 
 const STATUS = { paid: 'Pagado', due: 'Pendiente', review: 'Por revisar', overdue: 'Vencido' };
 
@@ -11,7 +13,7 @@ function PaceChart({ overview, show }) {
   const width = 640;
   const height = 220;
   const pad = { top: 12, right: 12, bottom: 24, left: 12 };
-  const top = Math.max(projected, projectedClose, ...series.map((p) => Math.max(p.current || 0, p.previous || 0)), 1);
+  const top = Math.max(projected, projectedClose, ...series.map((p) => Math.max(p.current || 0, p.previous || 0, p.forecast || 0)), 1);
   const x = (i) => pad.left + (i / Math.max(1, series.length - 1)) * (width - pad.left - pad.right);
   const y = (v) => height - pad.bottom - (v / top) * (height - pad.top - pad.bottom);
   const line = (key) => series.map((p, i) => (p[key] === null ? null : `${x(i)},${y(p[key])}`)).filter(Boolean).join(' ');
@@ -21,13 +23,13 @@ function PaceChart({ overview, show }) {
   return (
     <figure className="chart">
       <svg viewBox={`0 0 ${width} ${height}`} role="img"
-        aria-label={`Gastado ${show(spentNow)} en ${days(window.elapsed)}. Al ritmo actual cerrarías en ${show(projectedClose)}.`}>
+        aria-label={`Gastado ${show(spentNow)} en ${days(window.elapsed)}. Estimas cerrar en ${show(projectedClose)}.`}>
         {projected > 0 && <>
           <line className="limit" x1={pad.left} x2={width - pad.right} y1={y(projected)} y2={y(projected)} />
           <text className="limit-label" x={width - pad.right} y={y(projected) - 4} textAnchor="end">Proyectado {show(projected)}</text>
         </>}
         {hasPrevious && <polyline className="previous" points={line('previous')} />}
-        <polyline className="forecast" points={`${x(last)},${y(spentNow)} ${x(series.length - 1)},${y(projectedClose)}`} />
+        <polyline className="forecast" points={`${x(last)},${y(spentNow)} ${line('forecast')}`} />
         <polyline className="current" points={line('current')} />
         <circle className="current" cx={x(last)} cy={y(spentNow)} r="4" />
         <text className="axis" x={pad.left} y={height - 6}>{dayMonth(window.start)}</text>
@@ -36,15 +38,18 @@ function PaceChart({ overview, show }) {
       <figcaption>
         <span><i className="key current" /> Este {overview.period ? 'periodo' : 'mes'}</span>
         {hasPrevious && <span><i className="key previous" /> Anterior</span>}
-        <span><i className="key forecast" /> Al ritmo actual</span>
+        <span><i className="key forecast" /> Estimado (fijos + ritmo variable)</span>
       </figcaption>
     </figure>
   );
 }
 
 // Días del periodo con los cobros recurrentes y el día de pago.
-function Calendar({ overview, show, onPay }) {
+function Calendar({ overview, show, onPay, names }) {
   const { window, calendar, today, period } = overview;
+  const [selected, setSelected] = useState(null);
+  const spentOn = (overview.expenses || []).filter((t) => t.date === selected);
+  const agenda = selected ? calendar.filter((c) => c.date === selected) : calendar;
   const first = new Date(`${window.start}T00:00:00Z`);
   const offset = (first.getUTCDay() + 6) % 7;
   const cells = Array.from({ length: window.days }, (_, i) => new Date(first.getTime() + i * 86400000).toISOString().slice(0, 10));
@@ -59,20 +64,28 @@ function Calendar({ overview, show, onPay }) {
           const items = byDate.get(date) || [];
           const payday = period?.expected === date;
           return (
-            <div key={date} role="gridcell" className={`day ${date === today ? 'today' : ''} ${date < today ? 'past' : ''}`}
+            <button type="button" key={date} role="gridcell" aria-pressed={selected === date}
+              onClick={() => setSelected(selected === date ? null : date)}
+              className={`day ${date === today ? 'today' : ''} ${date < today ? 'past' : ''} ${selected === date ? 'selected' : ''}`}
               title={[...items.map((c) => `${c.name}: ${STATUS[c.status]}`), payday ? 'Día de pago' : ''].filter(Boolean).join('\n')}>
               <span className="number">{Number(date.slice(8))}</span>
               <span className="dots">
                 {payday && <Icon name="sack-dollar" />}
                 {items.map((c) => <i key={c.planId} className={`dot ${c.status}`} />)}
               </span>
-            </div>
+            </button>
           );
         })}
       </div>
+      {selected && (
+        <p className="agenda-filter">
+          <b>{dayMonth(selected)}</b>{period?.expected === selected && <> · <Icon name="sack-dollar" /> Día de pago</>}
+          <button type="button" className="link" onClick={() => setSelected(null)}>Ver todo el periodo</button>
+        </p>
+      )}
       <ul className="agenda">
-        {!calendar.length && <li className="muted">No hay cobros recurrentes en este periodo.</li>}
-        {calendar.map((c) => (
+        {!agenda.length && <li className="muted">{selected ? 'Sin cobros programados este día.' : 'No hay cobros recurrentes en este periodo.'}</li>}
+        {agenda.map((c) => (
           <li key={`${c.planId}${c.date}`}>
             <span><b>{dayMonth(c.date)}</b> {c.name} <span className={`badge status ${c.status}`}>{STATUS[c.status]}</span></span>
             <span className="agenda-end"><b>{show(c.amount)}</b>
@@ -80,6 +93,18 @@ function Calendar({ overview, show, onPay }) {
           </li>
         ))}
       </ul>
+      {selected && (
+        <ul className="agenda">
+          <li className="muted"><b>Gastos registrados ese día</b>{spentOn.length ? <b>{show(spentOn.reduce((a, t) => a + t.amount, 0))}</b> : null}</li>
+          {!spentOn.length && <li className="muted">Ninguno.</li>}
+          {spentOn.map((t) => (
+            <li key={t.id}>
+              <span>{t.merchant || t.note || 'Gasto'} {t.categoryId && <span className="muted">· {names.get(t.categoryId)?.name}</span>}</span>
+              <span className="agenda-end"><b>{show(t.amount)}</b></span>
+            </li>
+          ))}
+        </ul>
+      )}
     </>
   );
 }
@@ -117,6 +142,7 @@ export default function Home({ currency, currentPeriod, goTo }) {
     <>
       {actionError}
       <div className="page-tools no-print">
+        <ReceiptUpload onDone={reload} onReview={() => goTo?.('Movimientos')} />
         <button type="button" className="secondary" onClick={exportPdf}><Icon name="file-pdf" /> Exportar PDF</button>
       </div>
       <p className="print-only print-title">Resumen del {unit} {shortDate(window.start)} – {shortDate(window.end)} · {currency} · generado el {shortDate(overview.today)}</p>
@@ -128,11 +154,14 @@ export default function Home({ currency, currentPeriod, goTo }) {
           value={show(Math.abs(overview.available))}>
           <small>de {show(overview.projected)} proyectado · {days(window.daysLeft)} restantes</small>
         </Stat>
-        <Stat tone="primary" icon="calendar-day" label="Puedes gastar por día" value={show(overview.dailyAllowance)}>
-          <small>{overview.dailyAllowance ? 'para terminar sin pasarte' : 'ya no queda margen'}</small>
+        <Stat tone={overview.spentToday > overview.dailyAllowance ? 'warning' : 'primary'} icon="calendar-day" label="Puedes gastar hoy" value={show(overview.dailyAllowance)}>
+          {overview.dailyAllowance > 0 && <Bar value={overview.spentToday} max={overview.dailyAllowance} />}
+          <small>{overview.dailyAllowance
+            ? `hoy llevas ${show(overview.spentToday)}${overview.spentToday > overview.dailyAllowance ? ` · ${show(overview.spentToday - overview.dailyAllowance)} de más` : ` · te quedan ${show(overview.dailyAllowance - overview.spentToday)}`}`
+            : 'ya no queda margen'}</small>
         </Stat>
         <Stat tone={overview.projectedClose > overview.projected && overview.projected ? 'warning' : 'info'} icon="chart-line"
-          label="Al ritmo actual cierras en" value={show(overview.projectedClose)}>
+          label="Estimas cerrar en" value={show(overview.projectedClose)}>
           <small>{overview.previousSpent !== null ? `el ${unit} anterior cerró en ${show(overview.previousSpent)}` : `gastado: ${show(overview.spent)}`}</small>
         </Stat>
       </section>
@@ -198,7 +227,7 @@ export default function Home({ currency, currentPeriod, goTo }) {
         </section>
         <section className="card">
           <h2>Calendario del {unit}</h2>
-          <Calendar overview={overview} show={show} onPay={pay} />
+          <Calendar overview={overview} show={show} onPay={pay} names={names} />
         </section>
       </div>
     </>

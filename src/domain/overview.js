@@ -26,7 +26,7 @@ function cumulative(expenses, { start, end }, until = end) {
  * @param {{start: string, end: string}} input.window   Periodo o mes mostrado.
  * @param {{start: string, end: string}|null} input.previous  El anterior, para comparar.
  */
-function buildOverview({ window, previous, today, currency, lines, transactions }) {
+function buildOverview({ window, previous, today, currency, lines, transactions, upcoming = [] }) {
     const days = daysBetween(window.start, window.end) + 1;
     const elapsed = Math.max(1, Math.min(days, daysBetween(window.start, today) + 1));
     const daysLeft = Math.max(0, days - elapsed);
@@ -39,11 +39,34 @@ function buildOverview({ window, previous, today, currency, lines, transactions 
     const available = projected - budgeted;
 
     const current = cumulative(expenses, window, today);
+    const inWindow = expenses.filter((t) => t.date >= window.start && t.date <= today);
+    const spentToday = sum(inWindow.filter((t) => t.date === today));
+    // El gasto por día se fija al empezar el día: lo gastado hoy no lo recalcula.
+    const availableAtDayStart = available + spentToday;
+    // Los fijos (recurrentes) caen en su fecha; lo variable sigue el ritmo diario observado.
+    const variable = sum(inWindow.filter((t) => !t.recurringId && t.date < today));
+    const rate = elapsed > 1 ? variable / (elapsed - 1) : sum(inWindow.filter((t) => !t.recurringId));
+    const pending = upcoming.filter((u) => u.date <= window.end);
+    const fixedPending = sum(pending);
+    const spentNow = current[elapsed - 1] ?? spent;
+    let running = spentNow;
+    const forecast = current.map((value, i) => {
+        const date = addDays(window.start, i);
+        if (date < today) return null;
+        if (date === today) {
+            // Lo vencido o de hoy aún sin pagar se cuenta hoy; hoy recibe la parte del día que falta del ritmo.
+            running += sum(pending.filter((u) => u.date <= today)) + Math.max(0, rate - spentToday);
+            return Math.round(running);
+        }
+        running += rate + sum(pending.filter((u) => u.date === date));
+        return Math.round(running);
+    });
     // El anterior se alinea por número de día; si fue más corto, se mantiene su total final.
     const before = previous ? cumulative(expenses, previous) : [];
     const series = current.map((value, i) => ({
         day: i + 1, date: addDays(window.start, i), current: value,
         previous: before.length ? before[Math.min(i, before.length - 1)] : null,
+        forecast: forecast[i],
     }));
 
     return {
@@ -56,17 +79,24 @@ function buildOverview({ window, previous, today, currency, lines, transactions 
         outside: Math.max(0, spent - budgeted),
         available,
         // Cuánto se puede gastar por día, contando hoy, para no pasarse.
-        dailyAllowance: available > 0 ? Math.floor(available / (daysLeft + 1)) : 0,
+        dailyAllowance: availableAtDayStart > 0 ? Math.floor(availableAtDayStart / (daysLeft + 1)) : 0,
+        spentToday,
         // Lo que se habría gastado a estas alturas si se gastara parejo.
         expectedByNow: Math.round((projected * elapsed) / days),
-        // Al ritmo actual, con cuánto se cierra.
-        projectedClose: Math.round((spent / elapsed) * days),
+        // Cierre estimado: lo gastado + fijos pendientes + el ritmo variable por los días que faltan.
+        projectedClose: forecast.at(-1) ?? spent,
+        fixedPending,
+        variableRate: Math.round(rate),
         previousSpent: before.length ? before.at(-1) : null,
         previousByNow: before.length ? before[Math.min(elapsed, before.length) - 1] : null,
         series,
         alerts: own.filter((l) => l.level !== 'ok')
             .map((l) => ({ categoryId: l.categoryId, level: l.level, spent: l.spent, limit: l.limit }))
             .sort((a, b) => (b.spent / b.limit) - (a.spent / a.limit)),
+        // Para filtrar el calendario por día.
+        expenses: expenses.filter((t) => t.date >= window.start && t.date <= window.end)
+            .map((t) => ({ id: String(t._id || t.id || ''), date: t.date, amount: t.amount, merchant: t.merchant || '', note: t.note || '', categoryId: t.categoryId ? String(t.categoryId) : null, recurring: Boolean(t.recurringId) }))
+            .sort((a, b) => b.date.localeCompare(a.date)),
     };
 }
 

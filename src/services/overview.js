@@ -69,6 +69,8 @@ async function loadOverview(date, currency) {
         planId: i.id, name: i.plan.name, accountId: i.plan.accountId || null, amount: i.status === 'paid' ? i.paid : i.plan.amount, date: i.due,
         status: i.status === 'paid' ? 'paid' : i.due < date ? 'overdue' : i.status,
     }));
+    const upcoming = calendar.filter((c) => c.status !== 'paid' && c.status !== 'review')
+        .map((c) => ({ date: c.date < date ? date : c.date, amount: c.amount }));
     return {
         today: date,
         period: state.view && {
@@ -76,7 +78,7 @@ async function loadOverview(date, currency) {
             countdown: state.view.countdown,
         },
         month: state.month || null,
-        ...buildOverview({ ...state, today: date, currency }),
+        ...buildOverview({ ...state, today: date, currency, upcoming }),
         calendar: calendar.sort((a, b) => a.date.localeCompare(b.date)),
         review: { pending: review.pending.length, noAccount: review.noAccount.length, uncategorized: review.uncategorized.length },
     };

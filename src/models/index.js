@@ -179,7 +179,12 @@ const Receipt = mongoose.model('Receipt', new Schema({
     document_details: text('document_type', 'document_number', 'document_date'),
     category: String,
     subcategory: String,
+    category_confidence: String,
+    category_options: [String],
     data_in_text: String,
+    // Respuesta completa de la IA y texto del usuario: datos que el esquema no recoge quedan aquí para análisis.
+    raw: { type: Schema.Types.Mixed, default: null },
+    caption: { type: String, default: '' },
     image_key: { type: String, default: null },
     createdAt: { type: Date, default: Date.now },
     chat: { id: Number, first_name: String, last_name: String, username: String, type: { type: String } },
