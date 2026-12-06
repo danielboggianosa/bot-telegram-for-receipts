@@ -30,7 +30,7 @@ jobs:
           CLOUD_MODE: '1'
 
   web:
-    name: Compilación del panel
+    name: Pruebas y compilación del panel
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -40,4 +40,6 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm --prefix web ci
+      # Abre cada pantalla con datos de ejemplo calculados con el código de la API.
+      - run: npm --prefix web test
       - run: npm --prefix web run build

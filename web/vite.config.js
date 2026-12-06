@@ -16,4 +16,5 @@ export default defineConfig({
   plugins: [react()],
   define: { __APP_VERSION__: JSON.stringify(commit ? `v${version} · ${commit}` : `v${version}`) },
   server: { proxy: { '/api': 'http://localhost:3000' } },
+  test: { environment: 'jsdom', setupFiles: ['./test/setup.js'] },
 });

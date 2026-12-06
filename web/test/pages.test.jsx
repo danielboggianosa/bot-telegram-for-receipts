@@ -1,0 +1,43 @@
+import { describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import { StrictMode } from 'react';
+import App, { PAGE_NAMES } from '../src/App';
+import { missing } from './setup';
+
+const slug = (name) => name.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/\s+/g, '-');
+
+// Monta el panel y avisa si React no pudo dibujar algo (como el visor de comprobantes con decimales).
+async function openPage(name) {
+  window.location.hash = `/${slug(name)}`;
+  const crashes = [];
+  const errors = vi.spyOn(console, 'error').mockImplementation((...args) => crashes.push(args.map(String).join(' ')));
+  const onError = (event) => { event.preventDefault(); crashes.push(event.error?.message || event.message); };
+  window.addEventListener('error', onError);
+  render(<StrictMode><App /></StrictMode>);
+  const main = await screen.findByRole('main');
+  await waitFor(() => expect(within(main).queryByText(/^Cargando/)).toBeNull());
+  return { main, crashes, done: () => { errors.mockRestore(); window.removeEventListener('error', onError); } };
+}
+
+describe('pantallas del panel', () => {
+  it.each(PAGE_NAMES)('%s se abre sin errores', async (name) => {
+    const { main, crashes, done } = await openPage(name);
+    done();
+    expect(within(main).getByRole('heading', { level: 1, name })).toBeTruthy();
+    expect(crashes).toEqual([]);
+    expect(within(main).queryByRole('alert')?.textContent ?? null).toBeNull();
+    expect([...missing]).toEqual([]);
+  });
+
+  it('el comprobante de un movimiento se ve con productos y totales', async () => {
+    const { main, crashes, done } = await openPage('Movimientos');
+    within(main).getAllByRole('button', { name: 'Comprobante' })[0].click();
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText('Productos');
+    done();
+    expect(within(dialog).getByText('Galletas Oreo', { exact: false })).toBeTruthy();
+    expect(within(dialog).getAllByText('45.5').length).toBeGreaterThan(0);
+    expect(dialog.textContent).not.toContain('numberDecimal');
+    expect(crashes).toEqual([]);
+  });
+});

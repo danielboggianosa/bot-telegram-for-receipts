@@ -1,0 +1,85 @@
+// Datos de ejemplo para probar las pantallas sin servidor.
+// El resumen y el análisis de recibos se calculan con el mismo código que usa la API.
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { buildOverview } = require('../../src/domain/overview.js');
+const { receiptInsights } = require('../../src/domain/receiptInsights.js');
+const { plainDecimals } = require('../../src/domain/decimals.js');
+const { receiptDetail } = require('../../src/domain/receiptDetail.js');
+const { budgetProgress, analyze, accountBalances } = require('../../src/domain/finance.js');
+const { recurringReport } = require('../../src/domain/recurring.js');
+const { goalProgress } = require('../../src/domain/goals.js');
+const { lastMonths } = require('../../src/domain/dates.js');
+const { usageReport } = require('../../src/domain/usage.js');
+const { cashflow, netWorth } = require('../../src/domain/insights.js');
+
+export const today = new Date().toISOString().slice(0, 10);
+const ym = today.slice(0, 7);
+const d = (n) => `${ym}-${String(n).padStart(2, '0')}`;
+const day = Number(today.slice(8));
+
+const categories = ['Comida', 'Transporte', 'Vivienda', 'Servicios', 'Ocio'].map((name, i) => ({ _id: `c${i}`, name, kind: 'expense', icon: '' }));
+const accounts = [
+  { _id: 'a1', name: 'BCP Ahorros', currency: 'PEN', kind: 'bank', balance: 842050, archived: false },
+  { _id: 'a2', name: 'Visa Interbank', currency: 'PEN', kind: 'card', balance: -125000, archived: false },
+];
+export const transactions = [
+  [1, 180000, 'Alquiler depto', 'c2', 'r1'], [1, 4550, 'Tambo', 'c0', null, 'x1'], [1, 2200, 'Uber', 'c1'],
+].map(([n, amount, merchant, categoryId, recurringId, receiptId], i) => ({
+  _id: `t${i}`, type: 'expense', status: 'confirmed', currency: 'PEN', date: d(Math.min(n, day)), amount, merchant,
+  categoryId, recurringId: recurringId || null, receiptId: receiptId || null, accountId: 'a1', note: '',
+}));
+const lines = [['c0', 90000], ['c1', 25000], ['c2', 180000]].map(([categoryId, limit]) => {
+  const spent = transactions.filter((t) => t.categoryId === categoryId).reduce((a, t) => a + t.amount, 0);
+  return { categoryId, currency: 'PEN', limit, spent, level: spent > limit ? 'exceeded' : 'ok' };
+});
+const budgets = [{ _id: 'b1', categoryId: 'c0', currency: 'PEN', amount: 90000, startDate: null, endDate: null }];
+const plans = [{ _id: 'r1', name: 'Alquiler depto', amount: 180000, currency: 'PEN', day: 1, frequency: 'monthly', categoryId: 'c2', accountId: 'a1', active: true }];
+const calendar = [
+  { planId: 'r1', name: 'Alquiler depto', amount: 180000, date: d(1), status: 'paid', accountId: 'a1' },
+  { planId: 'r2', name: 'Gimnasio', amount: 12000, date: d(28), status: 'due', accountId: 'a2' },
+];
+
+// Así llegan los montos de Mongo antes de pasar por la API: es lo que rompió el visor de comprobantes.
+const decimal = (value) => ({ $numberDecimal: value });
+const storedReceipt = {
+  store: { name: 'Tambo', ruc: '20100000001' },
+  invoice: { invoice_type: 'Boleta', number: 'B001-123', issue_date: d(1) },
+  payment: { method: 'Visa', card: '4521', currency: 'PEN', amount: decimal('45.50') },
+  totals: { subtotal: decimal('38.56'), igv: decimal('6.94'), total_sale: decimal('45.50') },
+  items: [
+    { description: 'Agua San Mateo 625ml', quantity: 2, unit_price: decimal('1.90'), total: decimal('3.80') },
+    { description: 'Galletas Oreo', quantity: 1, unit_price: decimal('2.50'), total: decimal('2.50') },
+  ],
+};
+
+export const routes = {
+  '/categories': () => categories,
+  '/accounts': () => accounts,
+  '/cards': () => [],
+  '/periods': () => [],
+  '/goals': () => {
+    const window = { start: d(1), end: d(28), period: false };
+    const goal = { _id: 'g1', name: 'Viaje', currency: 'PEN', target: 300000, accountId: null, archived: false, contributions: [{ date: d(1), amount: 45000 }] };
+    return { window, goals: [{ ...goal, progress: goalProgress(goal, { window, today }) }] };
+  },
+  '/budgets': () => budgetProgress(budgets, transactions, ym, plans, today),
+  '/budgets/all': () => budgets,
+  '/networth': () => netWorth(accounts, transactions, lastMonths(ym, 12), today),
+  '/analytics': (q) => analyze(transactions, ym, q.get('currency') || 'PEN'),
+  '/cashflow': () => cashflow({ accounts, balances: accountBalances(accounts, transactions), outflows: [], currency: 'PEN', today, end: d(28) }),
+  '/usage': () => ({ ...usageReport([], ym), entries: [], unmeasured: 0 }),
+  '/export/summary': () => ({ accounts: 2, transactions: 3, categories: 5, budgets: 1, receipts: 1, images: 0, cloud: false }),
+  '/transactions': (q) => (q.get('status') === 'pending' ? [] : transactions),
+  '/review': () => ({ since: d(1), pending: [], noAccount: [], uncategorized: [], shared: [] }),
+  '/recurring': () => ({ plans, ...recurringReport(plans, transactions, ym) }),
+  '/overview': () => ({
+    today, period: null, month: ym, calendar, review: { pending: 0, noAccount: 0, uncategorized: 0 },
+    ...buildOverview({ window: { start: d(1), end: d(28) }, previous: null, today, currency: 'PEN', lines, transactions, upcoming: [{ date: d(28), amount: 12000 }] }),
+  }),
+  '/insights': () => ({ from: d(1), to: today, months: [ym], merchants: [], categories: [] }),
+  '/insights/receipts': () => receiptInsights(transactions, new Map([['x1', plainDecimals(storedReceipt)]]), { currency: 'PEN', from: d(1), to: d(28) }),
+  // La misma respuesta que GET /api/receipts/:id, partiendo de los datos tal como están guardados.
+  '/receipts/x1': () => receiptDetail({ id: 'x1', ...storedReceipt }),
+};
