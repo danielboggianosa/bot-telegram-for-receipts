@@ -9,6 +9,16 @@ const productKey = (name) => plain(name).replace(/[^a-z0-9ñ ]+/g, ' ').replace(
     .replace(/(\d) (ml|l|lt|g|gr|kg|un|und|oz)\b/g, '$1$2');
 const cents = (value) => (value === null || value === undefined ? null : toCents(value.toString()));
 
+// Precio de una línea del comprobante, en céntimos. null si no se puede leer.
+function itemPrice(item) {
+    const key = productKey(item?.description);
+    if (!key) return null;
+    const quantity = Number(item.quantity) || 1;
+    const total = cents(item.total) ?? Math.round((cents(item.unit_price) || 0) * quantity);
+    if (!total || total < 0) return null;
+    return { key, name: String(item.description).trim(), quantity, total, unit: cents(item.unit_price) || Math.round(total / quantity) };
+}
+
 function paymentLabel(payment = {}) {
     const method = String(payment.method || '').trim();
     const card = String(payment.card || '').replace(/\D/g, '').slice(-4);
@@ -37,15 +47,10 @@ function receiptInsights(transactions, receipts, { currency, from, to }) {
         pay.total += t.amount;
         payments.set(label, pay);
 
-        const items = (r.items || []).filter((i) => productKey(i.description));
-        if (items.length) withItems += 1;
-        for (const item of items) {
-            const key = productKey(item.description);
-            const quantity = Number(item.quantity) || 1;
-            const total = cents(item.total) ?? Math.round((cents(item.unit_price) || 0) * quantity);
-            if (!total || total < 0) continue;
-            const unit = cents(item.unit_price) || Math.round(total / quantity);
-            const product = products.get(key) || { name: String(item.description).trim(), times: 0, quantity: 0, total: 0, stores: new Map(), last: '' };
+        if ((r.items || []).some((i) => productKey(i.description))) withItems += 1;
+        for (const price of (r.items || []).map(itemPrice).filter(Boolean)) {
+            const { key, quantity, total, unit } = price;
+            const product = products.get(key) || { name: price.name, times: 0, quantity: 0, total: 0, stores: new Map(), last: '' };
             product.times += 1;
             product.quantity += quantity;
             product.total += total;
@@ -81,4 +86,4 @@ function receiptInsights(transactions, receipts, { currency, from, to }) {
     };
 }
 
-module.exports = { receiptInsights, productKey, paymentLabel };
+module.exports = { receiptInsights, productKey, paymentLabel, itemPrice };
