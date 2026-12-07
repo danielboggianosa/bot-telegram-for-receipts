@@ -8,6 +8,7 @@ const { createTransaction } = require('../services/transactions');
 const { findRule } = require('../services/rules');
 const { processReceiptImage, categoryIds, safely } = require('../services/receiptImage');
 const { button, grid, editMenu, lookups, describe, budgetAlert } = require('./views');
+const { priceAlertText } = require('../domain/prices');
 
 const now = () => today(config.timezone);
 
@@ -73,6 +74,7 @@ async function handlePhoto(ctx) {
     }
 
     await showRegistered(ctx, transaction, { detail });
+    if (result.priceAlerts?.length) await ctx.reply(priceAlertText(result.priceAlerts, transaction.currency));
     if (result.unsure) await askCategory(ctx, transaction, result.suggested);
     if (!transaction.accountId) await askAccount(ctx, transaction);
 }

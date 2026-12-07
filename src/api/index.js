@@ -346,6 +346,7 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
             status: result.status, message: result.message || '', detail: result.detail || '',
             receiptId: result.receipt?.id || result.duplicate?.id || null,
             transaction: result.transaction || null, suggested: result.suggested || [], unsure: Boolean(result.unsure),
+            priceAlerts: result.priceAlerts || [],
         });
     });
     // La imagen pasa por el servidor: el bucket sigue privado y se exige la clave del panel.

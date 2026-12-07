@@ -80,6 +80,12 @@ export default function ReceiptUpload({ onDone, onReview }) {
                 {t.status === 'pending' && <p className="muted">Parece un Yape, Plin o transferencia: confirma si es gasto o transferencia propia.</p>}
                 {result.unsure && <p className="muted">La IA no estaba segura de la categoría.</p>}
                 {!t.accountId && <p className="muted">Falta indicar la cuenta.</p>}
+                {result.priceAlerts?.length > 0 && <>
+                  <p><Icon name="arrow-trend-up" /> <b>Subieron de precio desde tu última compra:</b></p>
+                  <ul className="price-alerts">{result.priceAlerts.map((p) => (
+                    <li key={p.name}>{p.name}: {money(p.before, t.currency)} → <b className="error">{money(p.now, t.currency)}</b> (+{p.percent} %) <span className="muted">· antes en {p.store || 'otra tienda'} el {p.date.slice(8, 10)}/{p.date.slice(5, 7)}</span></li>
+                  ))}</ul>
+                </>}
               </> : <p className={result.status === 'noAmount' ? 'muted' : 'error'}>{result.message || 'Guardé el recibo, pero no encontré un monto. Vuelve a subirlo escribiendo el monto.'}</p>}
               {result.detail && <details><summary>Texto leído</summary><pre className="receipt-text">{result.detail}</pre></details>}
               <div className="actions">

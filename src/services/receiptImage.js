@@ -6,6 +6,7 @@ const { readReceipt } = require('./vision');
 const { saveImage } = require('./storage');
 const { saveReceipt, findDuplicate, transactionFromReceipt } = require('./receipts');
 const { findRule } = require('./rules');
+const { priceAlertsFor } = require('./prices');
 
 // La medición nunca debe impedir que se registre un gasto.
 const safely = (promise) => promise.catch((error) => {
@@ -21,7 +22,7 @@ function categoryIds(names, categories) {
 
 /**
  * Lee un comprobante y registra el gasto. Lo usan el bot (foto de Telegram) y el panel web (subida).
- * Devuelve `{ status }`: unreadable, duplicate, noAmount o saved (con transaction, suggested y unsure).
+ * Devuelve `{ status }`: unreadable, duplicate, noAmount o saved (con transaction, suggested, unsure y priceAlerts).
  */
 async function processReceiptImage(image, { caption = '', today, createdBy = null, chat = null }) {
     let usage = null;
@@ -83,7 +84,8 @@ async function processReceiptImage(image, { caption = '', today, createdBy = nul
     const suggested = categoryIds([raw.category, ...(raw.category_options || [])], categories);
     const unsure = !overrides.category && !transaction.recurringId
         && (raw.category_confidence !== 'alta' || !categoryIds([raw.category], categories).length);
-    return { status: 'saved', receipt, transaction, detail, suggested, unsure };
+    const priceAlerts = await priceAlertsFor(receipt.toObject(), transaction);
+    return { status: 'saved', receipt, transaction, detail, suggested, unsure, priceAlerts };
 }
 
 module.exports = { processReceiptImage, categoryIds, safely };

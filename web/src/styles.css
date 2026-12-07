@@ -602,3 +602,5 @@ dialog { background: #1e2329; color: #eaecef; border: 1px solid #2b3139; border-
   .cards .c-pick { display: flex; align-items: center; align-self: center; }
   .cards tr:hover td { background: none; }
 }
+.price-alerts { margin: 0 0 0.75rem; padding-left: 1.1rem; font-size: 0.9rem; }
+.price-alerts li { margin: 0.2rem 0; }
