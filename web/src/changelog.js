@@ -1,0 +1,70 @@
+// Novedades del panel y del bot, de la más reciente a la más antigua.
+// Al publicar cambios: agrega una entrada arriba y sube "version" en el package.json raíz a la misma versión.
+// Las pruebas fallan si no coinciden. Usa 2.x.0 para funciones nuevas y 2.x.y para arreglos.
+export const CHANGELOG = [
+  {
+    version: '2.6.0',
+    date: '2026-12-07',
+    items: [
+      'Nueva sección «Novedades»: toca la versión para ver qué cambió. Un punto amarillo avisa cuando hay algo nuevo.',
+    ],
+  },
+  {
+    version: '2.5.0',
+    date: '2026-12-07',
+    items: [
+      'Aviso de subida de precios: al registrar un comprobante, el bot y el panel te dicen qué productos cuestan más que la última vez que los compraste.',
+    ],
+  },
+  {
+    version: '2.4.0',
+    date: '2026-12-06',
+    items: [
+      'Puedes cambiar el nombre de tus cuentas con el botón «Renombrar».',
+      'Los botones de las tarjetas de crédito ya no se superponen.',
+    ],
+  },
+  {
+    version: '2.3.1',
+    date: '2026-12-06',
+    items: [
+      'Arreglo: el visor de comprobantes se quedaba en negro al abrirlo.',
+      'Días del calendario más claros, montos negativos en rojo y selector de archivos oscuro.',
+    ],
+  },
+  {
+    version: '2.3.0',
+    date: '2026-12-06',
+    items: [
+      'Comparativas muestra lo que leíste de tus comprobantes: productos que más compras, formas de pago y en qué tienda está más barato cada producto.',
+    ],
+  },
+  {
+    version: '2.2.0',
+    date: '2026-12-06',
+    items: [
+      'Nuevo diseño oscuro con acento amarillo.',
+      'La versión de la app se ve en el menú.',
+      'Las casillas de selección ya no se superponen.',
+    ],
+  },
+  {
+    version: '2.1.0',
+    date: '2026-12-06',
+    items: [
+      'Inicio: gasto diario fijo, proyección del mes con recurrentes y ritmo de gasto, y al tocar un día del calendario se filtran sus movimientos.',
+      'Puedes subir la foto de un comprobante desde el panel, y compartirla desde el iPhone con un atajo.',
+      'Se guarda todo lo que la IA leyó del comprobante y el comercio aparece en su propia columna.',
+    ],
+  },
+  {
+    version: '2.0.0',
+    date: '2026-12-04',
+    items: [
+      'Importar estados de cuenta del banco (CSV y Excel), incluidas las transferencias entre tus cuentas.',
+      'Gastos compartidos: en los presupuestos cuenta solo tu parte.',
+    ],
+  },
+];
+
+export const LATEST = CHANGELOG[0].version;
