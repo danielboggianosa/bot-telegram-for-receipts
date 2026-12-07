@@ -604,3 +604,14 @@ dialog { background: #1e2329; color: #eaecef; border: 1px solid #2b3139; border-
 }
 .price-alerts { margin: 0 0 0.75rem; padding-left: 1.1rem; font-size: 0.9rem; }
 .price-alerts li { margin: 0.2rem 0; }
+/* Versión y novedades */
+button.app-version, .sidebar nav button.app-version { display: flex; align-items: center; flex-wrap: wrap; gap: 0.2rem 0.45rem; width: 100%; height: auto; background: transparent; border: 0; border-radius: 0; text-align: left; color: #707a8a; font-size: 0.75rem; font-weight: 500; box-shadow: none; cursor: pointer; }
+button.app-version:hover, .sidebar nav button.app-version:hover { background: transparent; color: #eaecef; }
+.app-version-link { color: #fcd535; }
+.new-dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: #fcd535; box-shadow: 0 0 0 3px rgb(252 213 53 / 20%); }
+.changelog { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.25rem; }
+.changelog h2 { margin: 0 0 0.4rem; font-size: 1rem; }
+.changelog ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.3rem; color: #eaecef; }
+.changelog > li { display: block; padding: 0; border: 0; }
+.changelog ul li { display: list-item; padding: 0; border: 0; line-height: 1.45; }
+.changelog ul { list-style: disc; }

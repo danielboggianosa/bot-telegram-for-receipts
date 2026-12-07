@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, dayMonth, getToken, setToken, shortDate, todayDate, useData } from './lib';
 import { usePage, useTabState } from './navigation';
 import { ActionSlot, Icon, Status, formValues, useAction } from './ui';
+import { Version } from './Novedades';
 import Summary from './pages/Summary';
 import Home from './pages/Home';
 import Review from './pages/Review';
@@ -38,9 +39,6 @@ const PAGES = {
 
 export const PAGE_NAMES = Object.keys(PAGES);
 
-// eslint-disable-next-line no-undef
-const VERSION = __APP_VERSION__;
-const Version = ({ className = '' }) => <p className={`app-version ${className}`} title="Versión de la app">{VERSION}</p>;
 
 const Brand = () => (
   <div className="brand"><span className="brand-icon"><Icon name="coins" /></span><span>Mis finanzas</span></div>
@@ -71,7 +69,7 @@ function Login({ onLogin }) {
         </label>
         <button>Entrar</button>
         {error}
-        <Version />
+        <Version interactive={false} />
       </form>
     </div>
   );
