@@ -53,4 +53,20 @@ describe('pantallas del panel', () => {
     expect(sent[0]).toMatchObject({ method: 'PATCH', path: expect.stringMatching(/^\/accounts\/a\d$/), body: { name: 'BCP Sueldo' } });
     expect(crashes).toEqual([]);
   });
+
+  it('el gráfico de gastos por día cambia al elegir una categoría', async () => {
+    const { main, crashes, done } = await openPage('Inicio');
+    const chart = within(main).getByRole('heading', { name: 'Gastos por día' }).closest('section');
+    const bars = () => within(chart).getAllByRole('listitem');
+    const spent = () => bars().filter((b) => !/S\/ 0\.00$/.test(b.getAttribute('aria-label'))).length;
+    const all = spent();
+    expect(all).toBeGreaterThan(0);
+    fireEvent.change(within(chart).getByRole('combobox', { name: 'Categoría del gráfico' }), { target: { value: 'c1' } });
+    expect(within(chart).getByRole('list', { name: /en Transporte/ })).toBeTruthy();
+    expect(spent()).toBeLessThanOrEqual(all);
+    fireEvent.mouseEnter(bars().find((b) => !/S\/ 0\.00$/.test(b.getAttribute('aria-label'))));
+    expect(within(chart).getByRole('status').textContent).toMatch(/S\/ 22\.00/);
+    done();
+    expect(crashes).toEqual([]);
+  });
 });
