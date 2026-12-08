@@ -195,6 +195,29 @@ function recurringExpenses(expenses) {
 
 const monthWindows = (month) => lastMonths(month, 6).map((m) => ({ key: m, start: `${m}-01`, end: `${m}-31` }));
 
+// Todos los días reales de una ventana (un mes con fin «-31» se corta en su último día).
+function daysOf({ start, end }) {
+    const days = [];
+    for (let d = new Date(`${start}T00:00:00Z`); ; d.setUTCDate(d.getUTCDate() + 1)) {
+        const date = d.toISOString().slice(0, 10);
+        if (date > end) return days;
+        days.push(date);
+    }
+}
+
+// Gasto de cada día, en total y por categoría (`none` = sin categoría). Los días sin gasto quedan en cero.
+function dailySpending(expenses, window) {
+    const days = new Map(daysOf(window).map((date) => [date, { date, total: 0, categories: {} }]));
+    for (const t of byCategoryParts(expenses)) {
+        const day = days.get(t.date);
+        if (!day) continue;
+        const id = key(t.categoryId) || 'none';
+        day.total += t.amount;
+        day.categories[id] = (day.categories[id] || 0) + t.amount;
+    }
+    return [...days.values()];
+}
+
 // Cada moneda se analiza por separado; nunca se suman PEN con USD.
 // `windows` va de la más antigua a la analizada: meses o, si se indican, periodos de sueldo.
 function analyze(transactions, month, currency, windows = monthWindows(month)) {
@@ -222,7 +245,9 @@ function analyze(transactions, month, currency, windows = monthWindows(month)) {
             merchant: expenses.find((t) => merchantKey(t) === g.key).merchant.trim(), total: g.total, count: g.count,
         })),
         recurring: recurringExpenses(all.filter((t) => t.type === 'expense' && months.includes(t.date.slice(0, 7)))),
+        // En un periodo de sueldo se muestran todos sus días, aunque aún no terminen.
+        daily: dailySpending(expenses, { start: windows.at(-1).start, end: windows.at(-1).until || windows.at(-1).end }),
     };
 }
 
-module.exports = { accountBalances, accountStatement, creditStatus, budgetProgress, periodProgress, budgetLevel, analyze };
+module.exports = { accountBalances, accountStatement, creditStatus, budgetProgress, periodProgress, budgetLevel, analyze, dailySpending };

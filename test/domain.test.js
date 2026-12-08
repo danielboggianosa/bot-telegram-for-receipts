@@ -344,3 +344,28 @@ test('análisis por periodo de sueldo', () => {
     const report = analyze(list, '2026-12', 'PEN', [{ key: '2026-11-28', until: '2026-12-27', start: '2026-11-28', end: '2026-12-27' }]);
     assert.deepEqual([report.expense, report.income, report.previousExpense, report.trend.length], [200, 5000, 0, 1]);
 });
+
+test('gasto por día: todos los días del mes, total y por categoría', () => {
+    const list = [
+        tx({ date: '2026-11-03', amount: 1200, categoryId: 'food' }),
+        tx({ date: '2026-11-03', amount: 500, categoryId: null }),
+        tx({ date: '2026-11-30', amount: 1000, categoryId: null, splits: [{ categoryId: 'food', amount: 700 }, { categoryId: 'home', amount: 300 }] }),
+        tx({ date: '2026-11-04', amount: 900, type: 'income' }),
+        tx({ date: '2026-11-05', amount: 800, currency: 'USD' }),
+        tx({ date: '2026-10-31', amount: 400 }),
+    ];
+    const { daily } = analyze(list, '2026-11', 'PEN');
+    assert.equal(daily.length, 30);
+    assert.deepEqual([daily[0].date, daily.at(-1).date], ['2026-11-01', '2026-11-30']);
+    assert.deepEqual(daily[2], { date: '2026-11-03', total: 1700, categories: { food: 1200, none: 500 } });
+    assert.deepEqual(daily[3], { date: '2026-11-04', total: 0, categories: {} });
+    assert.deepEqual(daily[29].categories, { food: 700, home: 300 });
+    assert.equal(daily.reduce((a, d) => a + d.total, 0), 2700);
+});
+
+test('gasto por día: un periodo de sueldo muestra todos sus días', () => {
+    const { dailySpending } = require('../src/domain/finance');
+    const days = dailySpending([tx({ date: '2026-12-02', amount: 300 })], { start: '2026-11-28', end: '2026-12-03' });
+    assert.deepEqual(days.map((d) => d.date), ['2026-11-28', '2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03']);
+    assert.equal(days[4].total, 300);
+});

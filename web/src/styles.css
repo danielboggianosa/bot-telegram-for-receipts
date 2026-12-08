@@ -615,3 +615,29 @@ button.app-version:hover, .sidebar nav button.app-version:hover { background: tr
 .changelog > li { display: block; padding: 0; border: 0; }
 .changelog ul li { display: list-item; padding: 0; border: 0; line-height: 1.45; }
 .changelog ul { list-style: disc; }
+/* Gastos por día */
+.daily-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
+.daily-head h2 { margin: 0; }
+.daily-head select { width: auto; min-width: 12rem; }
+.daily-summary { margin: 0.75rem 0 1rem; color: #b7bdc6; font-size: 0.85rem; }
+.daily-summary b { color: #eaecef; font-variant-numeric: tabular-nums; }
+.daily-plot { display: grid; grid-template-columns: auto 1fr; grid-template-rows: 11rem auto; column-gap: 0.5rem; }
+.daily-axis { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; font-size: 0.68rem; color: #707a8a; font-variant-numeric: tabular-nums; transform: translateY(-0.4em); }
+.daily-bars { position: relative; display: flex; align-items: stretch; gap: 2px; border-bottom: 1px solid #2b3139;
+  background: linear-gradient(#2b3139, #2b3139) 0 0 / 100% 1px no-repeat, linear-gradient(#2b3139, #2b3139) 0 50% / 100% 1px no-repeat; }
+:is(main, .topbar) .daily-bar:not(.link):not(.secondary) { flex: 1; min-width: 0; height: 100%; display: flex; align-items: flex-end; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; cursor: default; }
+:is(main, .topbar) .daily-bar:not(.link):not(.secondary):hover, :is(main, .topbar) .daily-bar.active:not(.link) { background: rgb(255 255 255 / 4%); }
+.daily-fill { display: block; width: 100%; max-width: 1.4rem; margin: 0 auto; border-radius: 4px 4px 0 0; background: #fcd535; }
+.daily-bars:has(.daily-bar.active) .daily-bar:not(.active) .daily-fill { opacity: 0.45; }
+.daily-tip { position: absolute; top: 0.25rem; transform: translateX(-50%); display: flex; flex-direction: column; gap: 0.1rem; padding: 0.5rem 0.65rem; border: 1px solid #2b3139; border-radius: 6px; background: #0b0e11; color: #eaecef; font-size: 0.75rem; white-space: nowrap; pointer-events: none; z-index: 2; box-shadow: 0 6px 18px rgb(0 0 0 / 45%); }
+.daily-tip span { font-size: 0.9rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.daily-tip small { color: #b7bdc6; }
+.daily-labels { grid-column: 2; display: flex; gap: 2px; font-size: 0.68rem; color: #707a8a; padding-top: 0.3rem; }
+.daily-labels span { flex: 1; min-width: 0; text-align: center; overflow: visible; white-space: nowrap; }
+.daily-chart details { margin-top: 0.75rem; }
+.daily-table { width: 100%; font-size: 0.85rem; }
+.daily-table td:last-child, .daily-table th:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 767px) {
+  /* En celular la versión va en el menú «Más», no en la barra inferior. */
+  .sidebar nav button.app-version { display: none; }
+}
