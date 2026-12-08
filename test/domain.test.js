@@ -346,15 +346,14 @@ test('análisis por periodo de sueldo', () => {
 });
 
 test('gasto por día: todos los días del mes, total y por categoría', () => {
+    const { dailySpending } = require('../src/domain/finance');
     const list = [
         tx({ date: '2026-11-03', amount: 1200, categoryId: 'food' }),
         tx({ date: '2026-11-03', amount: 500, categoryId: null }),
         tx({ date: '2026-11-30', amount: 1000, categoryId: null, splits: [{ categoryId: 'food', amount: 700 }, { categoryId: 'home', amount: 300 }] }),
-        tx({ date: '2026-11-04', amount: 900, type: 'income' }),
-        tx({ date: '2026-11-05', amount: 800, currency: 'USD' }),
         tx({ date: '2026-10-31', amount: 400 }),
     ];
-    const { daily } = analyze(list, '2026-11', 'PEN');
+    const daily = dailySpending(list, { start: '2026-11-01', end: '2026-11-31' });
     assert.equal(daily.length, 30);
     assert.deepEqual([daily[0].date, daily.at(-1).date], ['2026-11-01', '2026-11-30']);
     assert.deepEqual(daily[2], { date: '2026-11-03', total: 1700, categories: { food: 1200, none: 500 } });

@@ -13,13 +13,16 @@ const weekday = (date) => new Intl.DateTimeFormat('es-PE', { weekday: 'short', t
 
 /**
  * Gasto por día, en barras: todo el gasto o el de una categoría.
- * `daily` viene de /api/analytics; `byCategory` ordena el selector de mayor a menor gasto.
+ * `daily` viene de /api/overview. El selector ordena las categorías de mayor a menor gasto.
  */
-export default function DailyChart({ daily, byCategory, names, currency, unit }) {
+export default function DailyChart({ daily, names, currency, unit }) {
   const [categoryId, setCategoryId] = useState('all');
   const [active, setActive] = useState(null);
+  const totals = new Map();
+  for (const day of daily) for (const [id, cents] of Object.entries(day.categories)) totals.set(id, (totals.get(id) || 0) + cents);
+  const options = [...totals].sort((a, b) => b[1] - a[1]).map(([id]) => id);
   // Si la categoría elegida no tiene gasto en esta vista (otro mes o moneda), se vuelve a «Todas».
-  const selected = categoryId === 'all' || byCategory.some((c) => (c.categoryId || 'none') === categoryId) ? categoryId : 'all';
+  const selected = categoryId === 'all' || options.includes(categoryId) ? categoryId : 'all';
   const amountOf = (day) => (selected === 'all' ? day.total : day.categories[selected] || 0);
   const values = daily.map(amountOf);
   const total = values.reduce((a, v) => a + v, 0);
@@ -39,7 +42,7 @@ export default function DailyChart({ daily, byCategory, names, currency, unit })
         <h2>Gastos por día</h2>
         <select aria-label="Categoría del gráfico" value={selected} onChange={(e) => { setCategoryId(e.target.value); setActive(null); }}>
           <option value="all">Todas las categorías</option>
-          {byCategory.map((c) => <option key={c.categoryId || 'none'} value={c.categoryId || 'none'}>{label(c.categoryId || 'none')}</option>)}
+          {options.map((id) => <option key={id} value={id}>{label(id)}</option>)}
         </select>
       </div>
       {total === 0 ? <p className="muted">No hay gastos {selected === 'all' ? '' : `en ${label(selected)} `}en este {unit}.</p> : <>

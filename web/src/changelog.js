@@ -6,7 +6,7 @@ export const CHANGELOG = [
     version: '2.7.0',
     date: '2026-12-08',
     items: [
-      'Resumen tiene un gráfico de barras con lo que gastaste cada día. Puedes ver todas las categorías juntas o una sola; toca una barra para ver el detalle del día.',
+      'Inicio tiene un gráfico de barras con lo que gastaste cada día. Puedes ver todas las categorías juntas o una sola; toca una barra para ver el detalle del día.',
       'Arreglo: en el celular, la versión ya no aparece apretada en la barra inferior; está en el menú «Más».',
     ],
   },

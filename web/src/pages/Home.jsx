@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api, byId, dayMonth, days, money, shortDate, useData } from '../lib';
+import DailyChart from './DailyChart';
 import { Bar, Icon, Stat, Status, useAction } from '../ui';
 import { PeriodHeader } from './PayPeriod';
 import { GoalCard } from './Goals';
@@ -219,6 +220,8 @@ export default function Home({ currency, currentPeriod, goTo }) {
           </div>
         </section>
       )}
+
+      <DailyChart daily={overview.daily} names={names} currency={currency} unit={unit} />
 
       <div className="columns">
         <section className="card">

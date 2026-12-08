@@ -55,7 +55,7 @@ describe('pantallas del panel', () => {
   });
 
   it('el gráfico de gastos por día cambia al elegir una categoría', async () => {
-    const { main, crashes, done } = await openPage('Resumen');
+    const { main, crashes, done } = await openPage('Inicio');
     const chart = within(main).getByRole('heading', { name: 'Gastos por día' }).closest('section');
     const bars = () => within(chart).getAllByRole('listitem');
     const spent = () => bars().filter((b) => !/S\/ 0\.00$/.test(b.getAttribute('aria-label'))).length;

@@ -1,5 +1,6 @@
 const { addDays, daysBetween } = require('./cycle');
 const { forSpending } = require('./share');
+const { dailySpending } = require('./finance');
 
 // Pantalla de inicio: cuánto queda, a qué ritmo se gasta y qué falta resolver. Una moneda a la vez.
 
@@ -72,6 +73,8 @@ function buildOverview({ window, previous, today, currency, lines, transactions,
     return {
         currency,
         window: { ...window, days, elapsed, daysLeft },
+        // Gasto de cada día del mes o periodo, en total y por categoría.
+        daily: dailySpending(expenses, window),
         projected,
         budgeted,
         spent,

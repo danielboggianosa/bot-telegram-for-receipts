@@ -62,3 +62,17 @@ test('inicio: gasto por día fijo durante el día y proyección con fijos', () =
     assert.equal(night.projectedClose, 760 + 50 * 5 + 300);
     assert.equal(morning.expenses.length, 3);
 });
+
+test('inicio: gasto por día del periodo, solo gastos en la moneda elegida', () => {
+    const result = buildOverview({
+        window: { start: '2026-12-01', end: '2026-12-31' }, previous: null, today: '2026-12-08', currency: 'PEN', lines: [],
+        transactions: [
+            tx('2026-12-02', 1500, { categoryId: 'food' }), tx('2026-12-02', 500, { categoryId: 'taxi' }),
+            tx('2026-12-03', 900, { type: 'income' }), tx('2026-12-04', 800, { currency: 'USD' }),
+            tx('2026-11-30', 300, { categoryId: 'food' }),
+        ],
+    });
+    assert.equal(result.daily.length, 31);
+    assert.deepEqual(result.daily[1], { date: '2026-12-02', total: 2000, categories: { food: 1500, taxi: 500 } });
+    assert.equal(result.daily.reduce((a, d) => a + d.total, 0), result.spent);
+});

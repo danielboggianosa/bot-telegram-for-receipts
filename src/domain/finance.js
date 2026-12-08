@@ -245,8 +245,6 @@ function analyze(transactions, month, currency, windows = monthWindows(month)) {
             merchant: expenses.find((t) => merchantKey(t) === g.key).merchant.trim(), total: g.total, count: g.count,
         })),
         recurring: recurringExpenses(all.filter((t) => t.type === 'expense' && months.includes(t.date.slice(0, 7)))),
-        // En un periodo de sueldo se muestran todos sus días, aunque aún no terminen.
-        daily: dailySpending(expenses, { start: windows.at(-1).start, end: windows.at(-1).until || windows.at(-1).end }),
     };
 }
 

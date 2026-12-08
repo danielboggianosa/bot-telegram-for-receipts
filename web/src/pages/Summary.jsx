@@ -1,7 +1,6 @@
 import { byId, dayMonth, money, useData } from '../lib';
 import { Bar, Stat, Status } from '../ui';
 import { PeriodHeader } from './PayPeriod';
-import DailyChart from './DailyChart';
 
 export default function Summary({ month, currency, period, goTo }) {
   const range = period ? `period=${period.id}` : `month=${month}`;
@@ -31,8 +30,6 @@ export default function Summary({ month, currency, period, goTo }) {
         <Stat tone="success" icon="arrow-trend-up" label="Ingresos" value={show(report.income)} />
         <Stat tone="info" icon="scale-balanced" label="Balance" value={show(report.income - report.expense)} />
       </section>
-
-      <DailyChart daily={report.daily} byCategory={report.byCategory} names={names} currency={currency} unit={unit} />
 
       <section className="card">
         <h2>Gastos por categoría</h2>
