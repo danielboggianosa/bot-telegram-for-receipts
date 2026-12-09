@@ -126,4 +126,13 @@ describe('pantallas del panel', () => {
     done();
     expect(crashes).toEqual([]);
   });
+
+  it('los selectores de cuentas muestran la moneda', async () => {
+    const { main, crashes, done } = await openPage('Movimientos');
+    const options = within(main).getAllByRole('option').map((o) => o.textContent);
+    expect(options).toContain('Visa Interbank (PEN)');
+    expect(options).toContain('Visa Interbank USD (USD)');
+    done();
+    expect(crashes).toEqual([]);
+  });
 });

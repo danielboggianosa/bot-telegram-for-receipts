@@ -147,7 +147,7 @@ export default function Statements({ goTo }) {
                           {r.kind === 'transfer' ? (
                             <select aria-label="Otra cuenta" value={r.counterpartId} onChange={(e) => change(i, { counterpartId: e.target.value })}>
                               <option value="">{r.amount < 0 ? 'Hacia…' : 'Desde…'}</option>
-                              {others.map((a) => <option key={a._id} value={a._id}>{a.name}</option>)}
+                              {others.map((a) => <option key={a._id} value={a._id}>{a.name} ({a.currency})</option>)}
                             </select>
                           ) : (
                             <select aria-label="Categoría" value={r.categoryId || ''} onChange={(e) => change(i, { categoryId: e.target.value || null })}>

@@ -44,7 +44,7 @@ function PlanForm({ plan, month, accounts, categories, onSave, onCancel }) {
       </select></Field>
       <Field label="Cuenta habitual"><select key={currency} name="accountId" defaultValue={plan.accountId || ''}>
         <option value="">Sin cuenta</option>
-        {accounts.filter((a) => a.currency === currency && (!a.archived || a._id === plan.accountId)).map((a) => <option key={a._id} value={a._id}>{a.name}</option>)}
+        {accounts.filter((a) => a.currency === currency && (!a.archived || a._id === plan.accountId)).map((a) => <option key={a._id} value={a._id}>{a.name} ({a.currency})</option>)}
       </select></Field>
       <Field label="Desde"><input name="startMonth" type="month" required defaultValue={plan.startMonth || month} /></Field>
       <Field label="Último mes (opcional)"><input name="endMonth" type="month" defaultValue={plan.endMonth || ''} /></Field>
@@ -67,7 +67,7 @@ function PayForm({ plan, month, accounts, onSave, onCancel }) {
       <div className="field"><span>Monto pagado</span><AmountInput label="Monto pagado" value={amount} onChange={setAmount} currency={plan.currency} /></div>
       <Field label="Cuenta"><select name="accountId" defaultValue={plan.accountId || ''}>
         <option value="">Sin cuenta</option>
-        {accounts.filter((a) => a.currency === plan.currency && !a.archived).map((a) => <option key={a._id} value={a._id}>{a.name}</option>)}
+        {accounts.filter((a) => a.currency === plan.currency && !a.archived).map((a) => <option key={a._id} value={a._id}>{a.name} ({a.currency})</option>)}
       </select></Field>
       <p className="muted wide">Se creará un gasto. Si ya lo registraste, cancela y vincúlalo desde Movimientos → Editar, para no duplicarlo.</p>
       <div className="actions"><button>Registrar pago</button><button type="button" className="link" onClick={onCancel}>Cancelar</button></div>
