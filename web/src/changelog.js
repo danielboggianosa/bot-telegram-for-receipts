@@ -3,6 +3,13 @@
 // Las pruebas fallan si no coinciden. Usa 2.x.0 para funciones nuevas y 2.x.y para arreglos.
 export const CHANGELOG = [
   {
+    version: '2.8.0',
+    date: '2026-12-09',
+    items: [
+      'El gráfico de gastos por día oculta los pagos recurrentes (alquiler, servicios…) para que veas tu gasto del día a día. Desmarca «Sin pagos recurrentes» para ver el total.',
+    ],
+  },
+  {
     version: '2.7.0',
     date: '2026-12-08',
     items: [

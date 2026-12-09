@@ -207,13 +207,19 @@ function daysOf({ start, end }) {
 
 // Gasto de cada día, en total y por categoría (`none` = sin categoría). Los días sin gasto quedan en cero.
 function dailySpending(expenses, window) {
-    const days = new Map(daysOf(window).map((date) => [date, { date, total: 0, categories: {} }]));
+    // `recurring` y `recurringCategories` separan los pagos recurrentes (alquiler, servicios…)
+    // para que el panel pueda ocultarlos sin perder el total.
+    const days = new Map(daysOf(window).map((date) => [date, { date, total: 0, categories: {}, recurring: 0, recurringCategories: {} }]));
     for (const t of byCategoryParts(expenses)) {
         const day = days.get(t.date);
         if (!day) continue;
         const id = key(t.categoryId) || 'none';
         day.total += t.amount;
         day.categories[id] = (day.categories[id] || 0) + t.amount;
+        if (t.recurringId) {
+            day.recurring += t.amount;
+            day.recurringCategories[id] = (day.recurringCategories[id] || 0) + t.amount;
+        }
     }
     return [...days.values()];
 }

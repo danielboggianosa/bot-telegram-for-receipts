@@ -15,9 +15,23 @@ const weekday = (date) => new Intl.DateTimeFormat('es-PE', { weekday: 'short', t
  * Gasto por día, en barras: todo el gasto o el de una categoría.
  * `daily` viene de /api/overview. El selector ordena las categorías de mayor a menor gasto.
  */
-export default function DailyChart({ daily, names, currency, unit }) {
+// Quita de cada día los pagos recurrentes (alquiler, servicios…), que aplastan las demás barras.
+function withoutRecurring(day) {
+  const categories = {};
+  for (const [id, cents] of Object.entries(day.categories)) {
+    const left = cents - (day.recurringCategories?.[id] || 0);
+    if (left > 0) categories[id] = left;
+  }
+  return { ...day, total: day.total - (day.recurring || 0), categories };
+}
+
+export default function DailyChart({ daily: allDays, names, currency, unit }) {
   const [categoryId, setCategoryId] = useState('all');
   const [active, setActive] = useState(null);
+  const [hideRecurring, setHideRecurring] = useState(true);
+  const recurringTotal = allDays.reduce((a, d) => a + (d.recurring || 0), 0);
+  const hiding = hideRecurring && recurringTotal > 0;
+  const daily = hiding ? allDays.map(withoutRecurring) : allDays;
   const totals = new Map();
   for (const day of daily) for (const [id, cents] of Object.entries(day.categories)) totals.set(id, (totals.get(id) || 0) + cents);
   const options = [...totals].sort((a, b) => b[1] - a[1]).map(([id]) => id);
@@ -45,7 +59,13 @@ export default function DailyChart({ daily, names, currency, unit }) {
           {options.map((id) => <option key={id} value={id}>{label(id)}</option>)}
         </select>
       </div>
-      {total === 0 ? <p className="muted">No hay gastos {selected === 'all' ? '' : `en ${label(selected)} `}en este {unit}.</p> : <>
+      {recurringTotal > 0 && (
+        <label className="daily-toggle">
+          <input type="checkbox" checked={hideRecurring} onChange={(e) => { setHideRecurring(e.target.checked); setActive(null); }} />
+          Sin pagos recurrentes <span className="muted">({show(recurringTotal)} en recurrentes)</span>
+        </label>
+      )}
+      {total === 0 ? <p className="muted">No hay gastos {hiding ? 'variables ' : ''}{selected === 'all' ? '' : `en ${label(selected)} `}en este {unit}.</p> : <>
         <p className="daily-summary">
           <b>{show(total)}</b> en {withSpend} {withSpend === 1 ? 'día' : 'días'}
           {' · '}promedio {show(Math.round(total / elapsed))} por día{elapsed < daily.length ? ' hasta hoy' : ''}

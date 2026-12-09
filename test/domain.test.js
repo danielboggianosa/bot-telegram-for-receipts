@@ -356,10 +356,19 @@ test('gasto por día: todos los días del mes, total y por categoría', () => {
     const daily = dailySpending(list, { start: '2026-11-01', end: '2026-11-31' });
     assert.equal(daily.length, 30);
     assert.deepEqual([daily[0].date, daily.at(-1).date], ['2026-11-01', '2026-11-30']);
-    assert.deepEqual(daily[2], { date: '2026-11-03', total: 1700, categories: { food: 1200, none: 500 } });
-    assert.deepEqual(daily[3], { date: '2026-11-04', total: 0, categories: {} });
+    assert.deepEqual(daily[2], { date: '2026-11-03', total: 1700, categories: { food: 1200, none: 500 }, recurring: 0, recurringCategories: {} });
+    assert.deepEqual(daily[3], { date: '2026-11-04', total: 0, categories: {}, recurring: 0, recurringCategories: {} });
     assert.deepEqual(daily[29].categories, { food: 700, home: 300 });
     assert.equal(daily.reduce((a, d) => a + d.total, 0), 2700);
+});
+
+test('gasto por día: separa los pagos recurrentes', () => {
+    const { dailySpending } = require('../src/domain/finance');
+    const [day] = dailySpending([
+        tx({ date: '2026-11-01', amount: 90000, categoryId: 'home', recurringId: 'r1' }),
+        tx({ date: '2026-11-01', amount: 2500, categoryId: 'food' }),
+    ], { start: '2026-11-01', end: '2026-11-01' });
+    assert.deepEqual([day.total, day.recurring, day.recurringCategories], [92500, 90000, { home: 90000 }]);
 });
 
 test('gasto por día: un periodo de sueldo muestra todos sus días', () => {
