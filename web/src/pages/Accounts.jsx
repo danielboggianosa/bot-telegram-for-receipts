@@ -15,6 +15,24 @@ const KINDS = { cash: 'Efectivo', bank: 'Banco', card: 'Tarjeta de crédito', wa
 
 // El monto destacado de la tarjeta: disponible si tiene línea de crédito; si no, saldo.
 const shownAmount = (a) => (a.credit ? a.credit.available : a.balance);
+// En una línea compartida el disponible está en la moneda de la tarjeta principal.
+const creditCurrency = (a) => a.credit?.shared?.parts[0].currency || a.currency;
+const usesOtherLine = (a) => Boolean(a.credit?.shared && a.credit.shared.mainId !== a._id);
+
+// Detalle de una línea compartida: cuánto pesa la deuda en la otra moneda y con qué tipo de cambio.
+function SharedLine({ credit, names }) {
+  const { parts, rate, missingRate } = credit.shared;
+  const main = parts[0].currency;
+  return (
+    <>
+      {parts.slice(1).filter((p) => p.used > 0).map((p) => (
+        <span key={p.accountId}>Incluye {money(p.used, p.currency)} de {names.get(p.accountId)}{p.converted !== null && ` ≈ ${money(p.converted, main)}`}</span>
+      ))}
+      {rate && <span className="muted">Tipo de cambio de referencia {rate.rate.toFixed(3)} del {dayMonth(rate.date)}; el banco usa el suyo, así que es aproximado.</span>}
+      {missingRate && <span className="error">No pude obtener el tipo de cambio: la deuda en la otra moneda no se descuenta.</span>}
+    </>
+  );
+}
 
 // De mayor a menor. Cada moneda va por separado y las archivadas al final.
 const byAmount = (a, b) => Number(a.archived) - Number(b.archived)
@@ -27,12 +45,13 @@ const Action = ({ icon, label, ...props }) => (
 );
 
 // Todas las tarjetas comparten estructura: título, monto, detalle y acciones al pie.
-function AccountCard({ account: a, statement: s, open, onView, onAdjust, onLimit, onToggle, onDates, onPay, onRename }) {
+function AccountCard({ account: a, names, statement: s, open, onView, onAdjust, onLimit, onToggle, onDates, onPay, onRename }) {
   const { tone, icon } = STYLES[a.kind];
   const { credit } = a;
   // Se redondea hacia abajo para no mostrar 100 % mientras quede línea disponible.
   const percent = credit && Math.floor((credit.used / credit.limit) * 100);
   const amount = shownAmount(a);
+  const linked = usesOtherLine(a);
   const methods = (a.paymentMethods || []).join(', ');
 
   return (
@@ -46,15 +65,23 @@ function AccountCard({ account: a, statement: s, open, onView, onAdjust, onLimit
           <span className="stat-icon"><Icon name={icon} /></span>
         </header>
         <div>
-          <span className="muted">{credit ? 'Disponible' : 'Saldo'}{a.archived && ' · Archivada'}</span>
-          <strong className={amount < 0 ? 'error' : ''}>{money(amount, a.currency)}</strong>
+          <span className="muted">{credit ? (credit.shared ? 'Disponible de la línea compartida' : 'Disponible') : 'Saldo'}{a.archived && ' · Archivada'}</span>
+          <strong className={amount < 0 ? 'error' : ''}>{money(amount, creditCurrency(a))}</strong>
         </div>
         <div className="account-detail">
-          {credit ? (
+          {linked ? (
+            <>
+              <Bar value={credit.used} max={credit.limit} level={credit.level} />
+              <span>Debes {money(Math.max(0, -a.balance), a.currency)} · usa la línea de {names.get(credit.shared.mainId)}</span>
+              <span>Línea {money(credit.limit, creditCurrency(a))}, gastado {money(credit.used, creditCurrency(a))} ({percent}%)</span>
+              {credit.shared.rate && <span className="muted">Tipo de cambio {credit.shared.rate.rate.toFixed(3)} del {dayMonth(credit.shared.rate.date)} (aproximado)</span>}
+            </>
+          ) : credit ? (
             <>
               <Bar value={credit.used} max={credit.limit} level={credit.level} />
               <span>Gastado {money(credit.used, a.currency)} ({percent}%)</span>
               <span>Línea {money(credit.limit, a.currency)}{a.balance > 0 && ` · A favor ${money(a.balance, a.currency)}`}</span>
+              {credit.shared && <SharedLine credit={credit} names={names} />}
             </>
           ) : (
             <span>{a.kind === 'card' ? 'Sin línea de crédito registrada' : methods ? `Medios de pago: ${methods}` : `Moneda: ${a.currency}`}</span>
@@ -76,7 +103,7 @@ function AccountCard({ account: a, statement: s, open, onView, onAdjust, onLimit
         {!a.archived && <Action icon="sliders" label="Ajustar" title="Ajustar saldo" onClick={onAdjust} />}
  {a.kind === 'card' && !a.archived && <Action icon="money-check-dollar" label="Pagar" title="Pagar la tarjeta desde otra cuenta" onClick={onPay} />}
         {a.kind === 'card' && <Action icon="calendar-days" label="Fechas" title="Día de cierre y de pago" onClick={onDates} />}
-        {a.kind === 'card' && <Action icon="gauge" label="Línea" title={a.creditLimit ? 'Cambiar línea' : 'Agregar línea'} onClick={onLimit} />}
+        {a.kind === 'card' && <Action icon="gauge" label="Línea" title={a.creditLimit || a.sharesLimitWith ? 'Cambiar línea' : 'Agregar línea'} onClick={onLimit} />}
         <Action icon="pen" label="Editar" title="Cambiar el nombre, los últimos 4 dígitos o los medios de pago" onClick={onRename} />
         <Action icon={a.archived ? 'box-open' : 'box-archive'} label={a.archived ? 'Reactivar' : 'Archivar'} onClick={onToggle} />
       </footer>
@@ -128,6 +155,37 @@ function EditForm({ account, onSave, onCancel }) {
   );
 }
 
+// Línea propia o la de otra tarjeta en otra moneda (p. ej. los dólares de una tarjeta en soles).
+function LimitForm({ card, accounts, onSave, onCancel }) {
+  const mains = accounts.filter((a) => a.kind === 'card' && !a.archived && a._id !== card._id && a.currency !== card.currency
+    && a.creditLimit && !a.sharesLimitWith);
+  const [mode, setMode] = useState(card.sharesLimitWith ? 'shared' : 'own');
+  const submit = (event) => {
+    const values = formValues(event);
+    if (mode === 'shared') return onSave({ sharesLimitWith: values.mainId });
+    return onSave({ sharesLimitWith: null, creditLimit: toCents(values.creditLimit.replace(/,/g, '')) });
+  };
+  return (
+    <form className="grid" onSubmit={submit}>
+      <fieldset className="wide choice">
+        <label className="check"><input type="radio" name="mode" checked={mode === 'own'} onChange={() => setMode('own')} /> Tiene su propia línea</label>
+        <label className="check"><input type="radio" name="mode" checked={mode === 'shared'} disabled={!mains.length} onChange={() => setMode('shared')} /> Usa la línea de otra tarjeta (misma tarjeta, otra moneda)</label>
+      </fieldset>
+      {mode === 'own' ? (
+        <Field label={`Línea de crédito (${card.currency})`}><input name="creditLimit" inputMode="decimal" required defaultValue={card.creditLimit ? (card.creditLimit / 100).toFixed(2) : ''} /></Field>
+      ) : (
+        <Field label="Tarjeta principal"><select name="mainId" required defaultValue={card.sharesLimitWith || mains[0]?._id}>
+          {mains.map((a) => <option key={a._id} value={a._id}>{a.name} ({a.currency})</option>)}
+        </select></Field>
+      )}
+      <p className="muted wide">{mode === 'shared'
+        ? 'Lo que debas en esta tarjeta se convierte con el tipo de cambio del día y se descuenta del disponible de la principal. Cada moneda se sigue pagando por separado.'
+        : mains.length ? '' : 'Para compartir una línea, primero crea la tarjeta en la otra moneda con su línea de crédito.'}</p>
+      <div className="actions"><button>Guardar</button><button type="button" className="link" onClick={onCancel}>Cancelar</button></div>
+    </form>
+  );
+}
+
 function CardDatesForm({ card, onSave, onCancel }) {
   const submit = (event) => {
     const values = formValues(event);
@@ -148,6 +206,7 @@ export default function Accounts({ month }) {
   const [paying, setPaying] = useState(null);
   const [dating, setDating] = useState(null);
   const [renaming, setRenaming] = useState(null);
+  const [limiting, setLimiting] = useState(null);
   const [selectedId, setSelectedId] = useState('');
   const [kind, setKind] = useState('cash');
   const [creating, setCreating] = useState(false);
@@ -157,6 +216,7 @@ export default function Accounts({ month }) {
   if (!data) return <Status error={error} />;
   const [accounts, cards] = data;
   const statements = new Map(cards.map((c) => [c.accountId, c.statement]));
+  const names = new Map(accounts.map((a) => [a._id, a.name]));
   const payCard = (body) => run(async () => {
     await api('/transactions', { method: 'POST', body });
     setPaying(null);
@@ -204,16 +264,12 @@ export default function Accounts({ month }) {
       reload();
     });
   };
-  const changeLimit = (a) => {
-    const answer = window.prompt(`Línea de crédito de ${a.name} (${a.currency})`, a.creditLimit ? a.creditLimit / 100 : '');
-    if (answer === null) return;
-    run(async () => {
-      const creditLimit = toCents(answer.replace(/,/g, ''));
-      if (!(creditLimit > 0)) throw new Error('Escribe un número mayor que cero, por ejemplo 5000.00');
-      await api(`/accounts/${a._id}`, { method: 'PATCH', body: { creditLimit } });
-      reload();
-    });
-  };
+  const saveLimit = (body) => run(async () => {
+    if (!body.sharesLimitWith && !(body.creditLimit > 0)) throw new Error('Escribe un número mayor que cero, por ejemplo 5000.00');
+    await api(`/accounts/${limiting._id}`, { method: 'PATCH', body });
+    setLimiting(null);
+    reload();
+  });
   const adjust = (a) => {
     const isCard = a.kind === 'card';
     // En una tarjeta se pide la deuda, que es el saldo con el signo invertido.
@@ -274,6 +330,9 @@ export default function Accounts({ month }) {
       {dating && <Modal title={`Fechas de ${dating.name}`} onClose={() => setDating(null)}>
         <CardDatesForm card={dating} onSave={saveDates} onCancel={() => setDating(null)} />
       </Modal>}
+      {limiting && <Modal title={`Línea de ${limiting.name}`} onClose={() => setLimiting(null)}>
+        <LimitForm card={limiting} accounts={accounts} onSave={saveLimit} onCancel={() => setLimiting(null)} />
+      </Modal>}
       {renaming && <Modal title={`Editar ${renaming.name}`} onClose={() => setRenaming(null)}>
         <EditForm account={renaming} onSave={rename} onCancel={() => setRenaming(null)} />
       </Modal>}
@@ -283,7 +342,7 @@ export default function Accounts({ month }) {
           <AccountCard key={a._id} account={a} statement={statements.get(a._id)} open={a._id === selectedId}
             onPay={() => setPaying(a)} onDates={() => setDating(a)} onRename={() => setRenaming(a)}
             onView={() => setSelectedId(a._id === selectedId ? '' : a._id)}
-            onAdjust={() => adjust(a)} onLimit={() => changeLimit(a)} onToggle={() => toggle(a)} />
+            names={names} onAdjust={() => adjust(a)} onLimit={() => setLimiting(a)} onToggle={() => toggle(a)} />
         ))}
         {!accounts.length && <p className="muted">Todavía no hay cuentas. Usa «Nueva cuenta» para crear la primera.</p>}
       </section>

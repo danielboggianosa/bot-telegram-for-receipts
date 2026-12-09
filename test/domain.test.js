@@ -389,3 +389,22 @@ test('movimientos históricos: cuentan en el análisis, no en saldos ni presupue
     assert.equal(overview.daily.reduce((a, d) => a + d.total, 0), 1000);
     assert.equal(analyze([old, now], '2026-11', 'PEN').expense, 6000);
 });
+
+test('línea compartida: la deuda en dólares se descuenta del disponible en soles', () => {
+    const { creditStatuses } = require('../src/domain/finance');
+    const pen = { _id: 'p', kind: 'card', currency: 'PEN', creditLimit: 160000 };
+    const usd = { _id: 'u', kind: 'card', currency: 'USD', creditLimit: null, sharesLimitWith: 'p' };
+    const other = { _id: 'o', kind: 'card', currency: 'PEN', creditLimit: 50000 };
+    const balances = new Map([['p', -100000], ['u', -557], ['o', -1000]]);
+    const rates = (from, to) => (from === 'USD' && to === 'PEN' ? { rate: 3.75, date: '2026-12-09' } : null);
+    const credits = creditStatuses([pen, usd, other], balances, rates);
+    const shared = credits.get('p');
+    assert.equal(credits.get('u'), shared);
+    assert.deepEqual([shared.limit, shared.used, shared.available], [160000, 102089, 57911]);
+    assert.deepEqual(shared.shared.parts.map((p) => [p.currency, p.used, p.converted ?? null]), [['PEN', 100000, null], ['USD', 557, 2089]]);
+    assert.deepEqual(shared.shared.rate, { from: 'USD', to: 'PEN', rate: 3.75, date: '2026-12-09' });
+    assert.equal(credits.get('o').available, 49000);
+    // Sin tipo de cambio no se inventa: se avisa y la deuda en dólares no se convierte.
+    const without = creditStatuses([pen, usd], balances).get('p');
+    assert.deepEqual([without.available, without.shared.missingRate], [60000, true]);
+});

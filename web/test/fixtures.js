@@ -7,7 +7,7 @@ const { buildOverview } = require('../../src/domain/overview.js');
 const { receiptInsights } = require('../../src/domain/receiptInsights.js');
 const { plainDecimals } = require('../../src/domain/decimals.js');
 const { receiptDetail } = require('../../src/domain/receiptDetail.js');
-const { budgetProgress, analyze, accountBalances } = require('../../src/domain/finance.js');
+const { budgetProgress, analyze, accountBalances, creditStatuses } = require('../../src/domain/finance.js');
 const { recurringReport } = require('../../src/domain/recurring.js');
 const { goalProgress } = require('../../src/domain/goals.js');
 const { lastMonths } = require('../../src/domain/dates.js');
@@ -22,7 +22,9 @@ const day = Number(today.slice(8));
 const categories = ['Comida', 'Transporte', 'Vivienda', 'Servicios', 'Ocio'].map((name, i) => ({ _id: `c${i}`, name, kind: 'expense', icon: '' }));
 const accounts = [
   { _id: 'a1', name: 'BCP Ahorros', currency: 'PEN', kind: 'bank', balance: 842050, archived: false },
-  { _id: 'a2', name: 'Visa Interbank', currency: 'PEN', kind: 'card', balance: -125000, archived: false },
+  { _id: 'a2', name: 'Visa Interbank', currency: 'PEN', kind: 'card', balance: -125000, creditLimit: 160000, archived: false },
+  // Los dólares de la misma tarjeta: usan la línea en soles.
+  { _id: 'a3', name: 'Visa Interbank USD', currency: 'USD', kind: 'card', balance: -1000, creditLimit: null, sharesLimitWith: 'a2', archived: false },
 ];
 export const transactions = [
   [1, 180000, 'Alquiler depto', 'c2', 'r1'], [1, 4550, 'Tambo', 'c0', null, 'x1'], [1, 2200, 'Uber', 'c1'],
@@ -58,7 +60,10 @@ const storedReceipt = {
 
 export const routes = {
   '/categories': () => categories,
-  '/accounts': () => accounts,
+  '/accounts': () => {
+    const credits = creditStatuses(accounts, new Map(accounts.map((a) => [a._id, a.balance])), () => ({ rate: 3.75, date: today }));
+    return accounts.map((a) => ({ ...a, credit: credits.get(a._id) || null }));
+  },
   'POST /statements/preview': () => ({
     account: { _id: 'a2', name: 'Visa Interbank', currency: 'PEN', kind: 'card' }, invert: false, transferAccounts: [], skipped: 0,
     columns: { names: ['Fecha', 'Descripción', 'Monto'], date: 0, description: 1, amount: 2, debit: null, credit: null },

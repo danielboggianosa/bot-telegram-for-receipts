@@ -107,4 +107,23 @@ describe('pantallas del panel', () => {
     done();
     expect(crashes).toEqual([]);
   });
+
+  it('una tarjeta en dólares que usa la línea en soles descuenta su deuda convertida', async () => {
+    const { main, crashes, done } = await openPage('Cuentas');
+    const card = within(main).getByRole('heading', { name: 'Visa Interbank' }).closest('article');
+    // Línea S/ 1,600 − S/ 1,250 − $10 × 3.75 = S/ 312.50
+    expect(card.textContent).toMatch(/S\/ 312\.50/);
+    expect(card.textContent).toMatch(/Incluye US\$ 10\.00 de Visa Interbank USD ≈ S\/ 37\.50/);
+    const usd = within(main).getByRole('heading', { name: 'Visa Interbank USD' }).closest('article');
+    expect(usd.textContent).toMatch(/usa la línea de Visa Interbank/);
+    expect(usd.querySelector('strong').textContent).toMatch(/S\/ 312\.50/);
+    within(usd).getByRole('button', { name: /Línea/ }).click();
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('radio', { name: /Usa la línea de otra tarjeta/ }).checked).toBe(true);
+    fireEvent.submit(within(dialog).getByLabelText('Tarjeta principal').form);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ method: 'PATCH', path: '/accounts/a3', body: { sharesLimitWith: 'a2' } });
+    done();
+    expect(crashes).toEqual([]);
+  });
 });

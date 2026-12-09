@@ -1,5 +1,6 @@
 const { Account, Transaction, Recurring, Category } = require('../models');
-const { accountBalances, creditStatus } = require('../domain/finance');
+const { accountBalances, creditStatuses } = require('../domain/finance');
+const { loadRates } = require('../services/rates');
 const { isActiveIn } = require('../domain/recurring');
 const { daysBetween } = require('../domain/cycle');
 const { formatMoney } = require('../domain/money');
@@ -37,9 +38,13 @@ async function balance(ctx) {
     ]);
     if (!accounts.length) return ctx.reply('Aún no tienes cuentas. Créalas en el panel.');
     const balances = accountBalances(accounts, transactions);
+    const credits = creditStatuses(accounts, balances, accounts.some((a) => a.sharesLimitWith) ? await loadRates(now()) : undefined);
     const lines = accounts.map((a) => {
         const amount = balances.get(String(a._id));
-        const credit = creditStatus(a, amount);
+        const credit = credits.get(String(a._id));
+        if (credit?.shared && credit.shared.mainId !== String(a._id)) {
+            return `${LEVEL[credit.level]} ${a.name}: debes ${formatMoney(Math.max(0, -amount), a.currency)} · usa la línea de la tarjeta principal`;
+        }
         if (credit) {
             return `${LEVEL[credit.level]} ${a.name}: debes ${formatMoney(credit.used, a.currency)} · disponible ${formatMoney(credit.available, a.currency)}`;
         }

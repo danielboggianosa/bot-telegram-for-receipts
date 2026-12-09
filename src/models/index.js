@@ -13,6 +13,8 @@ const Account = mongoose.model('Account', new Schema({
     initialBalance: { type: Number, default: 0 },
     // Solo para tarjetas de crédito.
     creditLimit: { type: Number, default: null },
+    // Tarjeta en otra moneda que usa la línea de crédito de otra tarjeta (p. ej. los dólares de una tarjeta en soles).
+    sharesLimitWith: ref('Account'),
     last4: { type: String, default: '', match: /^(\d{4})?$/ },
     paymentMethods: [String],
     // Solo tarjetas de crédito: día de cierre del estado de cuenta y día límite de pago.
@@ -207,6 +209,15 @@ const AiUsage = mongoose.model('AiUsage', new Schema({
     reasoning: Number,
 }, { timestamps: true }));
 
+// Tipo de cambio de referencia por día (cuántas unidades de `quote` vale 1 de `base`).
+const ExchangeRate = mongoose.model('ExchangeRate', new Schema({
+    date: { type: String, required: true },
+    base: { type: String, required: true },
+    quote: { type: String, required: true },
+    rate: { type: Number, required: true },
+    source: { type: String, default: '' },
+}, { timestamps: true }).index({ base: 1, quote: 1, date: -1 }, { unique: true }));
+
 const DEFAULT_CATEGORIES = {
     expense: ['Alimentación', 'Restaurantes', 'Transporte', 'Vivienda', 'Servicios', 'Salud', 'Educación',
         'Ropa', 'Entretenimiento', 'Tecnología', 'Otros'],
@@ -228,4 +239,4 @@ async function seedCategories() {
         .flatMap(([kind, names]) => names.map((name) => ({ name, kind }))));
 }
 
-module.exports = { MerchantRule, Notice, Goal, BotState, Lock, AuthFailure, TelegramUpdate, migrate, PayPeriod, Recurring, DEFAULT_CATEGORIES, Account, Category, Transaction, Budget, Receipt, AiUsage, seedCategories };
+module.exports = { MerchantRule, Notice, Goal, BotState, Lock, AuthFailure, TelegramUpdate, migrate, PayPeriod, Recurring, DEFAULT_CATEGORIES, Account, Category, Transaction, Budget, Receipt, AiUsage, ExchangeRate, seedCategories };
