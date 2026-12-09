@@ -561,6 +561,7 @@ tr:hover td { background: #2b3139; }
 .badge.income { background: transparent; color: #0ecb81; padding-left: 0; }
 .badge.transfer { background: transparent; color: #929aa5; padding-left: 0; }
 .badge.recurring { background: #2b2a1a; color: #fcd535; }
+.badge.historical { display: table; margin-top: 0.2rem; background: var(--surface-2, #24262b); color: var(--muted, #a0a4ab); }
 
 /* Barras y gráfico. */
 .bar { background: #2b3139; border-radius: 4px; height: 0.5rem; }

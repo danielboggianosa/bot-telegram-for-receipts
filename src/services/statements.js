@@ -49,12 +49,16 @@ async function previewStatement(buffer, { accountId, filename, invert, today }) 
 }
 
 // Crea los movimientos nuevos elegidos y asigna la cuenta a los que estaban sin ella.
-async function importStatement({ accountId, rows }) {
+// Con `historical`, solo crea movimientos nuevos y los marca como históricos: quedan para el análisis
+// del pasado sin cambiar saldos ni presupuestos, y no se tocan los movimientos ya registrados.
+async function importStatement({ accountId, rows, historical = false }) {
     const account = await accountOf(accountId);
+    const past = historical === true;
     check(Array.isArray(rows) && rows.length > 0 && rows.length <= MAX_ROWS, 'No hay movimientos para importar');
     const result = { created: 0, assigned: 0, converted: 0, skipped: 0, failed: [] };
     for (const row of rows) {
         try {
+            if (past && row.status !== 'new') { result.skipped += 1; continue; }
             if (row.status === 'unassigned' && row.transactionId) {
                 const current = await Transaction.findById(String(row.transactionId)).lean();
                 check(current && !current.accountId, 'El movimiento ya tiene cuenta');
@@ -87,7 +91,7 @@ async function importStatement({ accountId, rows }) {
                 await createTransaction({
                     type: 'transfer', date: row.date, amount: Math.abs(amount), currency: account.currency,
                     accountId: amount < 0 ? account._id : other._id, toAccountId: amount < 0 ? other._id : account._id,
-                    merchant: String(row.description || '').slice(0, 200), note: 'Importado del estado de cuenta', importKey: row.importKey,
+                    merchant: String(row.description || '').slice(0, 200), note: 'Importado del estado de cuenta', importKey: row.importKey, historical: past,
                 });
                 result.created += 1;
                 continue;
@@ -95,7 +99,7 @@ async function importStatement({ accountId, rows }) {
             await createTransaction({
                 type: amount < 0 ? 'expense' : 'income', date: row.date, amount: Math.abs(amount), currency: account.currency,
                 accountId: account._id, categoryId: row.categoryId || null,
-                merchant: String(row.description || '').slice(0, 200), note: 'Importado del estado de cuenta', importKey: row.importKey,
+                merchant: String(row.description || '').slice(0, 200), note: 'Importado del estado de cuenta', importKey: row.importKey, historical: past,
             });
             result.created += 1;
         } catch (error) {

@@ -1,6 +1,6 @@
 const { addDays, daysBetween, dayOfMonth } = require('./cycle');
 const { addMonths } = require('./dates');
-const { forSpending } = require('./share');
+const { forSpending, live } = require('./share');
 
 // Cálculos de tarjetas, patrimonio, flujo de caja y comparativas. Sin acceso a la base.
 
@@ -40,7 +40,7 @@ function cardStatement(account, transactions, today) {
     const nextClose = dayOfMonth(addMonths(lastClose.slice(0, 7), 1), account.statementDay);
 
     const id = String(account._id);
-    const after = transactions.filter((t) => confirmed(t) && t.date > lastClose && t.date <= today);
+    const after = live(transactions).filter((t) => confirmed(t) && t.date > lastClose && t.date <= today);
     const effects = after.map((t) => effectOn(id, t));
     const paidSince = sum(effects.filter((e) => e > 0).map((amount) => ({ amount })));
     const charges = -sum(effects.filter((e) => e < 0).map((amount) => ({ amount })));
@@ -61,7 +61,7 @@ function cardStatement(account, transactions, today) {
  * @returns {{month: string, currency: string, assets: number, debt: number, net: number}[]}
  */
 function netWorth(accounts, transactions, months, today) {
-    const sorted = transactions.filter(confirmed).sort((a, b) => a.date.localeCompare(b.date));
+    const sorted = live(transactions).filter(confirmed).sort((a, b) => a.date.localeCompare(b.date));
     const rows = [];
     for (const month of months) {
         const end = dayOfMonth(month, 31) < today ? dayOfMonth(month, 31) : today;

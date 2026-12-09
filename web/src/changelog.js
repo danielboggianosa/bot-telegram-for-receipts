@@ -3,6 +3,13 @@
 // Las pruebas fallan si no coinciden. Usa 2.x.0 para funciones nuevas y 2.x.y para arreglos.
 export const CHANGELOG = [
   {
+    version: '2.10.0',
+    date: '2026-12-09',
+    items: [
+      'En Estado de cuenta puedes subir estados de cuenta pasados como historial: sus movimientos aparecen en Movimientos, Comparativas y Resumen, pero no cambian tus saldos, presupuestos ni Inicio.',
+    ],
+  },
+  {
     version: '2.9.0',
     date: '2026-12-09',
     items: [

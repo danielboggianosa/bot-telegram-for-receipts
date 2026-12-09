@@ -30,8 +30,10 @@ export const transactions = [
   _id: `t${i}`, type: 'expense', status: 'confirmed', currency: 'PEN', date: d(Math.min(n, day)), amount, merchant,
   categoryId, recurringId: recurringId || null, receiptId: receiptId || null, accountId: 'a1', note: '',
 }));
+// Un movimiento de un estado de cuenta pasado: se ve en Movimientos, pero no cuenta en saldos ni presupuestos.
+transactions.push({ ...transactions[1], _id: 't9', amount: 99900, merchant: 'Compra antigua', receiptId: null, historical: true });
 const lines = [['c0', 90000], ['c1', 25000], ['c2', 180000]].map(([categoryId, limit]) => {
-  const spent = transactions.filter((t) => t.categoryId === categoryId).reduce((a, t) => a + t.amount, 0);
+  const spent = transactions.filter((t) => t.categoryId === categoryId && !t.historical).reduce((a, t) => a + t.amount, 0);
   return { categoryId, currency: 'PEN', limit, spent, level: spent > limit ? 'exceeded' : 'ok' };
 });
 const budgets = [{ _id: 'b1', categoryId: 'c0', currency: 'PEN', amount: 90000, startDate: null, endDate: null }];

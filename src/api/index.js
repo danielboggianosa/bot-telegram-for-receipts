@@ -225,7 +225,7 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
         }));
     });
     api.post('/statements/import', express.json({ limit: '1mb' }), async (req, res) =>
-        res.json(await importStatement({ accountId: req.body?.accountId, rows: req.body?.rows })));
+        res.json(await importStatement({ accountId: req.body?.accountId, rows: req.body?.rows, historical: req.body?.historical })));
 
     // Tarjetas, flujo de caja, patrimonio y comparativas.
     const currencyOf = (req) => {

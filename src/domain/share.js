@@ -21,4 +21,7 @@ const isRefund = (t) => t.type === 'income' && Boolean(t.sharedOf);
 // Movimientos confirmados listos para presupuestos y análisis.
 const forSpending = (list) => list.filter((t) => t.status === 'confirmed' && !isRefund(t)).map(ownShare);
 
-module.exports = { ownShare, isRefund, forSpending };
+// Los movimientos históricos solo cuentan para el análisis del pasado.
+const live = (list) => list.filter((t) => !t.historical);
+
+module.exports = { ownShare, isRefund, forSpending, live };

@@ -1,7 +1,7 @@
 const { lastMonths } = require('./dates');
 const { budgetCycle, dayOfMonth, covers, cycleStartOf } = require('./cycle');
 const { recurringCharges, periodCharges } = require('./recurring');
-const { forSpending } = require('./share');
+const { forSpending, live } = require('./share');
 
 // Solo los movimientos confirmados afectan saldos, presupuestos y análisis.
 const confirmed = (list) => list.filter((t) => t.status === 'confirmed');
@@ -20,7 +20,7 @@ function accountBalances(accounts, transactions) {
     const add = (id, delta) => {
         if (balances.has(id)) balances.set(id, balances.get(id) + delta);
     };
-    for (const t of confirmed(transactions)) {
+    for (const t of confirmed(live(transactions))) {
         add(key(t.accountId), sourceEffect(t));
         if (t.type === 'transfer') add(key(t.toAccountId), t.toAmount ?? t.amount);
     }
@@ -46,7 +46,7 @@ function accountStatement(account, transactions, month) {
         if (key(t.toAccountId) === id) return t.toAmount ?? t.amount;
         return sourceEffect(t);
     };
-    const own = confirmed(transactions)
+    const own = confirmed(live(transactions))
         .filter((t) => key(t.accountId) === id || key(t.toAccountId) === id)
         .sort((a, b) => a.date.localeCompare(b.date) || new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
 
@@ -95,7 +95,7 @@ const recurringLine = (categoryId, currency) => ({ id: null, categoryId: key(cat
 // Avance de un periodo de sueldo (ver period.js): sus presupuestos más los recurrentes que se cobran en él.
 // Lo que ya se pagó antes de empezar el periodo no se vuelve a proyectar.
 function periodProgress(view, transactions, plans = []) {
-    const expenses = forSpending(transactions)
+    const expenses = forSpending(live(transactions))
         .filter((t) => t.type === 'expense' && inWindow(t.date, { start: view.start, end: view.countEnd }));
     const lines = new Map(view.budgets.map((b) => [lineKey(b.categoryId, b.currency), {
         id: String(b._id), categoryId: key(b.categoryId), currency: b.currency, base: b.amount, once: Boolean(b.once),
@@ -115,7 +115,7 @@ function periodProgress(view, transactions, plans = []) {
 // Cada presupuesto usa su propio ciclo. Lo que va aparte como "solo recurrentes" (sin `id`) usa el mes calendario.
 // `reference` es la fecha que elige el ciclo cuando cae dentro del mes pedido (normalmente, hoy).
 function budgetProgress(budgets, transactions, month, plans = [], reference = null) {
-    const allExpenses = forSpending(transactions).filter((t) => t.type === 'expense');
+    const allExpenses = forSpending(live(transactions)).filter((t) => t.type === 'expense');
     const calendar = { start: `${month}-01`, end: dayOfMonth(month, 31) };
     const ownBudgets = (id) => budgets.filter((b) => lineKey(b.categoryId, b.currency) === id);
 
