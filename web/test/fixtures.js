@@ -59,6 +59,12 @@ const storedReceipt = {
 export const routes = {
   '/categories': () => categories,
   '/accounts': () => accounts,
+  'POST /statements/preview': () => ({
+    account: { _id: 'a2', name: 'Visa Interbank', currency: 'PEN', kind: 'card' }, invert: false, transferAccounts: [], skipped: 0,
+    columns: { names: ['Fecha', 'Descripción', 'Monto'], date: 0, description: 1, amount: 2, debit: null, credit: null },
+    pdf: { bank: 'iO', cycle: { start: '2026-10-26', end: '2026-11-25' }, otherCurrencies: { USD: 3 } },
+    rows: [{ date: '2026-11-03', description: 'MERCADO DOS', amount: -1000, importKey: 'a'.repeat(32), status: 'new', categoryId: 'c0' }],
+  }),
   '/cards': () => [],
   '/periods': () => [],
   '/goals': () => {

@@ -23,8 +23,11 @@ beforeEach(() => {
     const url = new URL(String(input), 'http://panel.test');
     const path = url.pathname.replace(/^\/api/, '');
     if (init.method && init.method !== 'GET') {
-      sent.push({ method: init.method, path, body: init.body ? JSON.parse(init.body) : null });
-      return new Response('{}', { status: 200 });
+      const body = typeof init.body === 'string' ? JSON.parse(init.body) : init.body ?? null;
+      sent.push({ method: init.method, path, body, headers: init.headers || {} });
+      // Algunas respuestas de envío tienen datos de ejemplo (p. ej. la vista previa de un estado de cuenta).
+      const reply = routes[`${init.method} ${path}`];
+      return new Response(JSON.stringify(reply ? reply(url.searchParams) : {}), { status: 200 });
     }
     const handler = routes[path];
     if (!handler) {

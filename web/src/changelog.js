@@ -3,6 +3,13 @@
 // Las pruebas fallan si no coinciden. Usa 2.x.0 para funciones nuevas y 2.x.y para arreglos.
 export const CHANGELOG = [
   {
+    version: '2.11.0',
+    date: '2026-12-09',
+    items: [
+      'Estado de cuenta acepta el PDF de la tarjeta iO, también con contraseña. Antes de mostrarte nada comprueba que los movimientos sumen lo mismo que los subtotales del banco, y agrega los intereses y el seguro del mes.',
+    ],
+  },
+  {
     version: '2.10.0',
     date: '2026-12-09',
     items: [

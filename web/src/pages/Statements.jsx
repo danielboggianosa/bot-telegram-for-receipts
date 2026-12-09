@@ -10,12 +10,15 @@ const STATUS = {
   imported: { label: 'Ya importado', tone: 'paid' },
 };
 
-async function preview(file, accountId, invert) {
+const isPdf = (file) => Boolean(file && (/\.pdf$/i.test(file.name) || file.type === 'application/pdf'));
+
+// La contraseña del PDF va en una cabecera (nunca en la URL) y no se guarda.
+async function preview(file, accountId, invert, password) {
   const params = new URLSearchParams({ accountId, filename: file.name });
   if (invert !== undefined) params.set('invert', invert ? '1' : '0');
-  const response = await fetch(`/api/statements/preview?${params}`, {
-    method: 'POST', headers: { Authorization: `Bearer ${getToken()}`, 'Content-Type': 'application/octet-stream' }, body: file,
-  });
+  const headers = { Authorization: `Bearer ${getToken()}`, 'Content-Type': 'application/octet-stream' };
+  if (password) headers['X-Pdf-Password'] = password;
+  const response = await fetch(`/api/statements/preview?${params}`, { method: 'POST', headers, body: file });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || 'No se pudo leer el archivo');
   return data;
@@ -30,6 +33,7 @@ export default function Statements({ goTo }) {
   const [done, setDone] = useState(null);
   const [busy, setBusy] = useState(false);
   const [historical, setHistorical] = useState(false);
+  const [password, setPassword] = useState('');
   const [run, actionError] = useAction();
   if (!data) return <Status error={error} />;
   const [accounts, categories] = data;
@@ -40,7 +44,7 @@ export default function Statements({ goTo }) {
     try { await task(); } finally { setBusy(false); }
   });
   const load = (invert) => work(async () => {
-    const answer = await preview(file, accountId, invert);
+    const answer = await preview(file, accountId, invert, isPdf(file) ? password : '');
     setResult(answer);
     setDone(null);
     // Se proponen los nuevos y los que solo necesitan cuenta.
@@ -75,14 +79,15 @@ export default function Statements({ goTo }) {
     <>
       <section className="card">
         <h2>Importar estado de cuenta</h2>
-        <p className="muted">Descarga de tu banco los movimientos en CSV o Excel (.xlsx). Los cruzo con lo que ya registraste y solo creo lo que falte. Nada se guarda hasta que pulses «Importar».</p>
+        <p className="muted">Descarga de tu banco los movimientos en CSV, Excel (.xlsx) o el PDF del estado de cuenta (por ahora, tarjeta iO). Los cruzo con lo que ya registraste y solo creo lo que falte. Nada se guarda hasta que pulses «Importar».</p>
         <div className="grid">
           <Field label="Cuenta"><select value={accountId} onChange={(e) => { setAccountId(e.target.value); setResult(null); }}>
             <option value="">Elige…</option>
             {active.map((a) => <option key={a._id} value={a._id}>{a.name} ({a.currency})</option>)}
           </select></Field>
-          <Field label="Archivo"><input type="file" accept=".csv,.xlsx,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            onChange={(e) => { setFile(e.target.files[0] || null); setResult(null); }} /></Field>
+          <Field label="Archivo"><input type="file" accept=".csv,.xlsx,.txt,.pdf,application/pdf,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            onChange={(e) => { setFile(e.target.files[0] || null); setResult(null); setPassword(''); }} /></Field>
+          {isPdf(file) && <Field label="Contraseña del PDF (si tiene)"><input type="password" autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>}
           <label className="check wide">
             <input type="checkbox" checked={historical} disabled={busy} onChange={(e) => setHistorical(e.target.checked)} />
             Es un estado de cuenta pasado: guárdalo solo como historial
@@ -101,14 +106,17 @@ export default function Statements({ goTo }) {
       {result && (
         <section className="card">
           <h2>{result.account.name}: {rows.length} movimientos leídos</h2>
-          <p className="muted">
+          {result.pdf ? <p className="muted">
+            Leído del PDF de {result.pdf.bank}, ciclo del {dayMonth(result.pdf.cycle.start)} al {dayMonth(result.pdf.cycle.end)}: las sumas cuadran con los subtotales del banco. Solo muestro lo que está en {result.account.currency}.
+            {Object.entries(result.pdf.otherCurrencies).map(([c, n]) => ` También trae ${n} ${n === 1 ? 'movimiento' : 'movimientos'} en ${c}: súbelo otra vez eligiendo tu cuenta en ${c}.`)}
+          </p> : <p className="muted">
             Columnas: fecha «{result.columns.names[result.columns.date]}», detalle «{result.columns.names[result.columns.description]}»
             {result.columns.amount !== null ? `, monto «${result.columns.names[result.columns.amount]}»` : ', cargo y abono'}.
             {result.skipped > 0 && ` Salté ${result.skipped} filas sin fecha o monto (totales, saldos).`}
-          </p>
+          </p>}
           <div className="batch-bar">
             <span>{counts.new} nuevos · {counts.transfer} transferencias · {counts.unassigned} sin cuenta · {counts.matched + counts.imported} ya registrados</span>
-            {result.columns.amount !== null && (
+            {!result.pdf && result.columns.amount !== null && (
               <label className="check" title="Úsalo si los consumos salen como ingresos">
                 <input type="checkbox" checked={result.invert} disabled={busy} onChange={(e) => load(e.target.checked)} /> Los consumos vienen en positivo
               </label>
