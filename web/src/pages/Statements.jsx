@@ -29,6 +29,7 @@ export default function Statements({ goTo }) {
   const [rows, setRows] = useState([]);
   const [done, setDone] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [historical, setHistorical] = useState(false);
   const [run, actionError] = useAction();
   if (!data) return <Status error={error} />;
   const [accounts, categories] = data;
@@ -53,13 +54,14 @@ export default function Statements({ goTo }) {
     })));
   });
   const change = (index, patch) => setRows(rows.map((r, i) => (i === index ? { ...r, ...patch } : r)));
-  const actionableStatus = (r) => ['new', 'unassigned', 'transfer'].includes(r.status);
+  // Un estado de cuenta pasado solo agrega movimientos nuevos: no cambia los ya registrados.
+  const actionableStatus = (r) => (historical ? ['new'] : ['new', 'unassigned', 'transfer']).includes(r.status);
   const chosen = rows.filter((r) => r.include && actionableStatus(r));
   const missing = chosen.filter((r) => r.status === 'new' && r.kind === 'transfer' && !r.counterpartId).length;
   const submit = () => work(async () => {
     const answer = await api('/statements/import', {
       method: 'POST',
-      body: { accountId, rows: chosen.map(({ date, description, amount, importKey, status, transactionId, categoryId, kind, counterpartId }) => ({ date, description, amount, importKey, status, transactionId, categoryId, kind, counterpartId })) },
+      body: { accountId, historical, rows: chosen.map(({ date, description, amount, importKey, status, transactionId, categoryId, kind, counterpartId }) => ({ date, description, amount, importKey, status, transactionId, categoryId, kind, counterpartId })) },
     });
     setDone(answer);
     await load(result.invert);
@@ -81,6 +83,11 @@ export default function Statements({ goTo }) {
           </select></Field>
           <Field label="Archivo"><input type="file" accept=".csv,.xlsx,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             onChange={(e) => { setFile(e.target.files[0] || null); setResult(null); }} /></Field>
+          <label className="check wide">
+            <input type="checkbox" checked={historical} disabled={busy} onChange={(e) => setHistorical(e.target.checked)} />
+            Es un estado de cuenta pasado: guárdalo solo como historial
+          </label>
+          {historical && <p className="muted wide">Los movimientos quedan marcados como históricos. Aparecen en Movimientos, Comparativas y Resumen, pero no cambian tus saldos, presupuestos ni Inicio. Solo se crean los movimientos que falten; lo ya registrado no se toca.</p>}
           <div className="actions"><button type="button" disabled={!accountId || !file || busy} onClick={() => load()}>
             <Icon name="magnifying-glass" /> {busy ? 'Leyendo…' : 'Revisar'}</button></div>
         </div>
@@ -107,7 +114,7 @@ export default function Statements({ goTo }) {
               </label>
             )}
             {missing > 0 && <span className="error">Elige la otra cuenta en {missing} {missing === 1 ? 'transferencia' : 'transferencias'}</span>}
-            <button type="button" disabled={!chosen.length || missing > 0 || busy} onClick={submit}><Icon name="file-import" /> Importar {chosen.length}</button>
+            <button type="button" disabled={!chosen.length || missing > 0 || busy} onClick={submit}><Icon name="file-import" /> Importar {chosen.length}{historical ? ' como historial' : ''}</button>
           </div>
           <div className="scroll">
             <table className="statement-import">

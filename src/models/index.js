@@ -54,6 +54,9 @@ const transactionSchema = new Schema({
     },
     // Fila del estado de cuenta del banco de la que salió este movimiento, para no importarla dos veces.
     importKey: { type: String, default: undefined },
+    // Histórico: movimiento pasado cargado después (p. ej. un estado de cuenta antiguo).
+    // Sirve para el análisis, pero no toca saldos, presupuestos ni Inicio.
+    historical: { type: Boolean, default: false },
     // Ingreso que registra la devolución de un gasto compartido (el gasto original).
     sharedOf: ref('Transaction'),
     createdBy: { type: Number, default: null },

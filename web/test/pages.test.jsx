@@ -84,4 +84,11 @@ describe('pantallas del panel', () => {
     done();
     expect(crashes).toEqual([]);
   });
+
+  it('un movimiento histórico se marca en Movimientos', async () => {
+    const { main, crashes, done } = await openPage('Movimientos');
+    expect(within(main).getByText('Compra antigua').closest('tr').textContent).toMatch(/Histórico/);
+    done();
+    expect(crashes).toEqual([]);
+  });
 });

@@ -7,7 +7,7 @@ const { loadViews } = require('./periods');
 const { learnRule } = require('./rules');
 
 const FIELDS = ['type', 'status', 'date', 'amount', 'currency', 'accountId', 'toAccountId', 'toAmount',
-    'categoryId', 'splits', 'merchant', 'note', 'recurringId', 'shared'];
+    'categoryId', 'splits', 'merchant', 'note', 'recurringId', 'shared', 'historical'];
 
 async function validate(data) {
     const accounts = await Account.find().lean();

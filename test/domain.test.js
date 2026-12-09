@@ -377,3 +377,15 @@ test('gasto por día: un periodo de sueldo muestra todos sus días', () => {
     assert.deepEqual(days.map((d) => d.date), ['2026-11-28', '2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03']);
     assert.equal(days[4].total, 300);
 });
+
+test('movimientos históricos: cuentan en el análisis, no en saldos ni presupuestos', () => {
+    const { buildOverview } = require('../src/domain/overview');
+    const old = tx({ date: '2026-11-10', amount: 5000, accountId: 'a', historical: true });
+    const now = tx({ date: '2026-11-11', amount: 1000, accountId: 'a' });
+    assert.equal(accountBalances([{ _id: 'a', initialBalance: 10000 }], [old, now]).get('a'), 9000);
+    const [line] = budgetProgress([{ categoryId: 'food', currency: 'PEN', limit: 20000 }], [old, now], '2026-11');
+    assert.equal(line.spent, 1000);
+    const overview = buildOverview({ window: { start: '2026-11-01', end: '2026-11-30' }, today: '2026-11-20', currency: 'PEN', lines: [], transactions: [old, now] });
+    assert.equal(overview.daily.reduce((a, d) => a + d.total, 0), 1000);
+    assert.equal(analyze([old, now], '2026-11', 'PEN').expense, 6000);
+});

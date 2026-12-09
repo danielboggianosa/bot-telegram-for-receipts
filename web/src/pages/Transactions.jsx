@@ -270,7 +270,7 @@ export default function Transactions({ month }) {
           <td className="c-date">{t.date}</td>
           <td className="c-type"><span className={`badge ${t.type}`}>{LABELS[t.type]}</span></td>
           <td className="c-merchant">{t.merchant || '—'}</td>
-          <td className="c-detail">{t.note || (t.merchant ? '' : '—')}{t.recurringId && <span className="badge recurring"><Icon name="rotate" /> Recurrente</span>}{t.shared && <span className={`badge shared ${t.shared.settledAt ? 'settled' : ''}`}><Icon name="user-group" /> {t.shared.with} {t.shared.settledAt ? 'pagó' : 'debe'} {money(t.shared.amount, t.currency)}</span>}</td>
+          <td className="c-detail">{t.note || (t.merchant ? '' : '—')}{t.historical && <span className="badge historical" title="No cuenta en saldos ni presupuestos"><Icon name="clock-rotate-left" /> Histórico</span>}{t.recurringId && <span className="badge recurring"><Icon name="rotate" /> Recurrente</span>}{t.shared && <span className={`badge shared ${t.shared.settledAt ? 'settled' : ''}`}><Icon name="user-group" /> {t.shared.with} {t.shared.settledAt ? 'pagó' : 'debe'} {money(t.shared.amount, t.currency)}</span>}</td>
           <td className="c-category"><CategoryCell transaction={t} names={categoryNames} /></td>
           <td className="c-account">{accountNames.get(t.accountId)?.name || '—'}{t.toAccountId && ` → ${accountNames.get(t.toAccountId)?.name}`}</td>
           <td className={`num c-amount ${t.type === 'income' ? 'in' : ''}`}>{amountText(t)}</td>
