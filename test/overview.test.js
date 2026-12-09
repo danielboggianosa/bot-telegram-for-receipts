@@ -73,6 +73,6 @@ test('inicio: gasto por día del periodo, solo gastos en la moneda elegida', () 
         ],
     });
     assert.equal(result.daily.length, 31);
-    assert.deepEqual(result.daily[1], { date: '2026-12-02', total: 2000, categories: { food: 1500, taxi: 500 } });
+    assert.deepEqual(result.daily[1], { date: '2026-12-02', total: 2000, categories: { food: 1500, taxi: 500 }, recurring: 0, recurringCategories: {} });
     assert.equal(result.daily.reduce((a, d) => a + d.total, 0), result.spent);
 });

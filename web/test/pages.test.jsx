@@ -69,4 +69,17 @@ describe('pantallas del panel', () => {
     done();
     expect(crashes).toEqual([]);
   });
+
+  it('el gráfico oculta los pagos recurrentes hasta que se desmarca la opción', async () => {
+    const { main, crashes, done } = await openPage('Inicio');
+    const chart = within(main).getByRole('heading', { name: 'Gastos por día' }).closest('section');
+    const total = () => within(chart).getByText((_, el) => el?.classList?.contains('daily-summary')).querySelector('b').textContent;
+    const toggle = within(chart).getByRole('checkbox', { name: /Sin pagos recurrentes/ });
+    expect(toggle.checked).toBe(true);
+    expect(total()).toBe('S/ 67.50');
+    fireEvent.click(toggle);
+    expect(total()).toBe('S/ 1,867.50');
+    done();
+    expect(crashes).toEqual([]);
+  });
 });
