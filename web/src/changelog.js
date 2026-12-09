@@ -3,6 +3,13 @@
 // Las pruebas fallan si no coinciden. Usa 2.x.0 para funciones nuevas y 2.x.y para arreglos.
 export const CHANGELOG = [
   {
+    version: '2.12.0',
+    date: '2026-12-09',
+    items: [
+      'Una tarjeta en dólares puede usar la línea de crédito de tu tarjeta en soles (como la iO). Lo que debes en dólares se convierte con el tipo de cambio del día y se descuenta del disponible. Configúralo con «Línea» en la tarjeta en dólares.',
+    ],
+  },
+  {
     version: '2.11.0',
     date: '2026-12-09',
     items: [

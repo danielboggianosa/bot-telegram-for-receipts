@@ -39,6 +39,49 @@ function creditStatus(account, balance) {
     };
 }
 
+/**
+ * Estado de crédito de todas las tarjetas. Una tarjeta en otra moneda puede compartir la línea de otra
+ * (`sharesLimitWith`): su deuda se convierte con el tipo de cambio y se descuenta del mismo disponible.
+ * `rates(from, to)` devuelve `{ rate, date }` o null. Nunca se suman monedas sin convertir.
+ * Devuelve un Map id → estado; las dos tarjetas de una línea compartida reciben el mismo estado.
+ */
+function creditStatuses(accounts, balances, rates = () => null) {
+    const result = new Map();
+    const byId = new Map(accounts.map((a) => [String(a._id), a]));
+    const linkedTo = (main) => accounts.filter((a) => a.kind === 'card' && key(a.sharesLimitWith) === String(main._id)
+        && a.currency !== main.currency);
+    for (const account of accounts) {
+        const main = byId.get(key(account.sharesLimitWith));
+        if (main && main.kind === 'card' && main.creditLimit && main.currency !== account.currency) continue;
+        const base = creditStatus(account, balances.get(String(account._id)) ?? 0);
+        if (!base) continue;
+        const linked = linkedTo(account);
+        if (!linked.length) { result.set(String(account._id), base); continue; }
+        const parts = [{ accountId: String(account._id), currency: account.currency, used: base.used }];
+        let used = base.used;
+        let favor = Math.max(0, balances.get(String(account._id)) ?? 0);
+        let missingRate = false;
+        let rateInfo = null;
+        for (const other of linked) {
+            const debt = Math.max(0, -(balances.get(String(other._id)) ?? 0));
+            const fx = rates(other.currency, account.currency);
+            const converted = fx ? Math.round(debt * fx.rate) : null;
+            if (fx) rateInfo = { from: other.currency, to: account.currency, rate: fx.rate, date: fx.date };
+            else if (debt > 0) missingRate = true;
+            parts.push({ accountId: String(other._id), currency: other.currency, used: debt, converted });
+            used += converted ?? 0;
+        }
+        // El saldo a favor de la tarjeta principal se suma al disponible; el de la otra moneda queda aparte.
+        const status = {
+            limit: account.creditLimit, used, available: account.creditLimit - used + favor,
+            level: budgetLevel(used, account.creditLimit), shared: { mainId: String(account._id), parts, rate: rateInfo, missingRate },
+        };
+        result.set(String(account._id), status);
+        for (const other of linked) result.set(String(other._id), status);
+    }
+    return result;
+}
+
 // Movimientos de una cuenta en un mes, con el saldo después de cada uno.
 function accountStatement(account, transactions, month) {
     const id = String(account._id);
@@ -254,4 +297,4 @@ function analyze(transactions, month, currency, windows = monthWindows(month)) {
     };
 }
 
-module.exports = { accountBalances, accountStatement, creditStatus, budgetProgress, periodProgress, budgetLevel, analyze, dailySpending };
+module.exports = { accountBalances, accountStatement, creditStatus, creditStatuses, budgetProgress, periodProgress, budgetLevel, analyze, dailySpending };

@@ -11,7 +11,8 @@ const { loadViews } = require('../services/periods');
 const { recurringReport, periodRecurring } = require('../domain/recurring');
 const { usageReport } = require('../domain/usage');
 const { readImage } = require('../services/storage');
-const { accountBalances, accountStatement, creditStatus, budgetProgress, analyze } = require('../domain/finance');
+const { accountBalances, accountStatement, creditStatuses, budgetProgress, analyze } = require('../domain/finance');
+const { loadRates } = require('../services/rates');
 const { CURRENCIES } = require('../domain/money');
 const { isMonth, isDate, today, addMonths, lastMonths } = require('../domain/dates');
 const { periodsOverlap, countdown } = require('../domain/cycle');
@@ -62,7 +63,7 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
     };
 
     // Cuentas
-    const accountFields = ['name', 'kind', 'currency', 'initialBalance', 'creditLimit', 'last4', 'paymentMethods', 'statementDay', 'dueDay', 'archived'];
+    const accountFields = ['name', 'kind', 'currency', 'initialBalance', 'creditLimit', 'sharesLimitWith', 'last4', 'paymentMethods', 'statementDay', 'dueDay', 'archived'];
     const checkAmounts = (data, kind) => {
         check(data.initialBalance === undefined || Number.isSafeInteger(data.initialBalance), 'Saldo inicial no válido');
         for (const field of ['statementDay', 'dueDay']) {
@@ -75,19 +76,37 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
         check(Number.isSafeInteger(data.creditLimit) && data.creditLimit > 0, 'La línea de crédito debe ser mayor que cero');
     };
 
+    // Una tarjeta en otra moneda puede usar la línea de otra tarjeta. La línea vive solo en la principal.
+    const checkSharedLimit = async (data, self) => {
+        if (!('sharesLimitWith' in data)) return;
+        if (!data.sharesLimitWith) { data.sharesLimitWith = null; return; }
+        check(self.kind === 'card', 'Solo una tarjeta de crédito puede compartir la línea de otra');
+        const main = await Account.findById(String(data.sharesLimitWith)).lean();
+        check(main && main.kind === 'card' && !main.archived, 'Elige una tarjeta de crédito activa');
+        check(String(main._id) !== String(self._id || ''), 'Una tarjeta no puede compartir la línea consigo misma');
+        check(main.currency !== self.currency, 'La tarjeta principal debe estar en otra moneda');
+        check(!main.sharesLimitWith, 'Esa tarjeta ya usa la línea de otra');
+        check(main.creditLimit, 'Primero agrega la línea de crédito a la tarjeta principal');
+        if (self._id) check(!(await Account.exists({ sharesLimitWith: self._id })), 'Otra tarjeta ya usa la línea de esta');
+        data.creditLimit = null;
+    };
+
     api.get('/accounts', async (req, res) => {
         const [accounts, transactions] = await Promise.all([
             Account.find().sort('name').lean(), Transaction.find({ status: 'confirmed' }).lean(),
         ]);
         const balances = accountBalances(accounts, transactions);
+        const shared = accounts.some((a) => a.sharesLimitWith);
+        const credits = creditStatuses(accounts, balances, shared ? await loadRates(today(timezone)) : undefined);
         res.json(accounts.map((a) => {
             const balance = balances.get(String(a._id));
-            return { ...a, balance, credit: creditStatus(a, balance) };
+            return { ...a, balance, credit: credits.get(String(a._id)) || null };
         }));
     });
     api.post('/accounts', async (req, res) => {
         const data = pick(req.body, accountFields);
         checkAmounts(data, data.kind);
+        await checkSharedLimit(data, data);
         res.status(201).json(await Account.create(data));
     });
     api.patch('/accounts/:id', async (req, res) => {
@@ -96,6 +115,8 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
         const current = await Account.findById(req.params.id).lean();
         if (!current) return found(res, null);
         checkAmounts(data, current.kind);
+        await checkSharedLimit(data, current);
+        check(!(current.sharesLimitWith && data.creditLimit && !('sharesLimitWith' in data)), 'Esta tarjeta usa la línea de otra: cámbiala en la tarjeta principal');
         if ('name' in data) check(typeof data.name === 'string' && data.name.trim(), 'Escribe un nombre para la cuenta');
         found(res, await Account.findByIdAndUpdate(req.params.id, data, { returnDocument: 'after', runValidators: true }));
     });
