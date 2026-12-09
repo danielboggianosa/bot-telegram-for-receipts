@@ -1,6 +1,6 @@
 {
   "name": "bot-telegram",
-  "version": "2.10.0",
+  "version": "2.11.0",
   "description": "Bot de Telegram y panel web para gastos, presupuestos y cuentas",
   "main": "src/index.js",
   "scripts": {
@@ -22,6 +22,7 @@
     "mongoose": "^9.13.1",
     "openai": "^7.65.0",
     "telegraf": "^4.16.3",
+    "unpdf": "^3.0.0",
     "yauzl": "^3.4.0",
     "yazl": "^3.3.1"
   }

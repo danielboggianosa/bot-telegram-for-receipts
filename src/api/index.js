@@ -222,6 +222,7 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
         const invert = req.query.invert === undefined ? undefined : req.query.invert === '1';
         res.json(await previewStatement(req.body, {
             accountId: req.query.accountId, filename: String(req.query.filename || ''), invert, today: today(timezone),
+            password: String(req.get('X-Pdf-Password') || ''),
         }));
     });
     api.post('/statements/import', express.json({ limit: '1mb' }), async (req, res) =>

@@ -91,4 +91,20 @@ describe('pantallas del panel', () => {
     done();
     expect(crashes).toEqual([]);
   });
+
+  it('un estado de cuenta en PDF pide la contraseña y la envía en una cabecera', async () => {
+    const { main, crashes, done } = await openPage('Estado de cuenta');
+    fireEvent.change(within(main).getByLabelText('Cuenta'), { target: { value: 'a2' } });
+    const pdf = new File(['%PDF-1.4'], 'estado.pdf', { type: 'application/pdf' });
+    fireEvent.change(within(main).getByLabelText('Archivo'), { target: { files: [pdf] } });
+    fireEvent.change(within(main).getByLabelText('Contraseña del PDF (si tiene)'), { target: { value: 'clave-de-prueba' } });
+    within(main).getByRole('button', { name: /Revisar/ }).click();
+    expect(await within(main).findByText(/Leído del PDF de iO/)).toBeTruthy();
+    expect(within(main).getByText(/3 movimientos en USD/)).toBeTruthy();
+    expect(within(main).queryByLabelText(/consumos vienen en positivo/)).toBeNull();
+    const request = sent.find((r) => r.path === '/statements/preview');
+    expect(request.headers['X-Pdf-Password']).toBe('clave-de-prueba');
+    done();
+    expect(crashes).toEqual([]);
+  });
 });

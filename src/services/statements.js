@@ -5,6 +5,8 @@ const { parseText } = require('../domain/caption');
 const { createTransaction, updateTransaction } = require('./transactions');
 const { findRule } = require('./rules');
 const { readSpreadsheet } = require('./spreadsheet');
+const { readPdfLines } = require('./pdf');
+const { parsePdfStatement, toTable } = require('../domain/pdfStatement');
 
 const MAX_ROWS = 1000;
 
@@ -15,11 +17,23 @@ async function accountOf(accountId) {
 }
 
 // Lee el archivo, cruza con lo registrado y sugiere categoría para lo nuevo. No guarda nada.
-async function previewStatement(buffer, { accountId, filename, invert, today }) {
+const isPdf = (buffer, filename) => /\.pdf$/i.test(filename) || buffer.subarray(0, 4).toString() === '%PDF';
+
+// Un PDF trae los movimientos ya con signo y separados por moneda: se toma la moneda de la cuenta.
+async function pdfTable(buffer, password, account) {
+    const parsed = parsePdfStatement(await readPdfLines(buffer, password));
+    check(parsed, 'Todavía no sé leer los PDF de este banco. Descarga el estado de cuenta en CSV o Excel, o envíame un ejemplo para agregarlo.');
+    const others = {};
+    for (const r of parsed.rows) if (r.currency !== account.currency) others[r.currency] = (others[r.currency] || 0) + 1;
+    return { table: toTable(parsed.rows, account.currency), pdf: { bank: parsed.bank, cycle: parsed.cycle, otherCurrencies: others } };
+}
+
+async function previewStatement(buffer, { accountId, filename, invert, today, password }) {
     const account = await accountOf(accountId);
-    const table = await readSpreadsheet(buffer, filename);
-    // Las tarjetas suelen listar los consumos en positivo.
-    const flip = invert ?? account.kind === 'card';
+    const fromPdf = isPdf(buffer, filename) ? await pdfTable(buffer, password, account) : null;
+    const table = fromPdf ? fromPdf.table : await readSpreadsheet(buffer, filename);
+    // Las tarjetas suelen listar los consumos en positivo. El PDF ya trae el signo correcto.
+    const flip = fromPdf ? false : invert ?? account.kind === 'card';
     const { columns, rows, skipped } = readStatement(table, { invert: flip, year: Number(today.slice(0, 4)) });
     check(columns, 'No encontré las columnas de fecha, descripción y monto. Revisa que el archivo tenga encabezados.');
     check(rows.length <= MAX_ROWS, `El archivo tiene más de ${MAX_ROWS} movimientos. Descárgalo por menos meses.`);
@@ -41,6 +55,7 @@ async function previewStatement(buffer, { accountId, filename, invert, today }) 
         transferAccounts: own.filter((a) => String(a._id) !== String(account._id)).map((a) => ({ _id: a._id, name: a.name })),
         account: { _id: account._id, name: account.name, currency: account.currency, kind: account.kind },
         invert: flip,
+        pdf: fromPdf?.pdf || null,
         columns: { names: columns.names, date: columns.date, description: columns.description,
             amount: columns.amount, debit: columns.debit, credit: columns.credit },
         skipped,
