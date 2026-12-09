@@ -3,6 +3,13 @@
 // Las pruebas fallan si no coinciden. Usa 2.x.0 para funciones nuevas y 2.x.y para arreglos.
 export const CHANGELOG = [
   {
+    version: '2.12.1',
+    date: '2026-12-09',
+    items: [
+      'Arreglo: al crear una tarjeta ya no es obligatorio escribir la línea de crédito. Déjala vacía si la tarjeta usa la línea de otra y elígela después con «Línea».',
+    ],
+  },
+  {
     version: '2.12.0',
     date: '2026-12-09',
     items: [
