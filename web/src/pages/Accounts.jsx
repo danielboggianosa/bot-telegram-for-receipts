@@ -77,7 +77,7 @@ function AccountCard({ account: a, statement: s, open, onView, onAdjust, onLimit
  {a.kind === 'card' && !a.archived && <Action icon="money-check-dollar" label="Pagar" title="Pagar la tarjeta desde otra cuenta" onClick={onPay} />}
         {a.kind === 'card' && <Action icon="calendar-days" label="Fechas" title="Día de cierre y de pago" onClick={onDates} />}
         {a.kind === 'card' && <Action icon="gauge" label="Línea" title={a.creditLimit ? 'Cambiar línea' : 'Agregar línea'} onClick={onLimit} />}
-        <Action icon="pen" label="Renombrar" title="Cambiar el nombre de la cuenta" onClick={onRename} />
+        <Action icon="pen" label="Editar" title="Cambiar el nombre, los últimos 4 dígitos o los medios de pago" onClick={onRename} />
         <Action icon={a.archived ? 'box-open' : 'box-archive'} label={a.archived ? 'Reactivar' : 'Archivar'} onClick={onToggle} />
       </footer>
     </article>
@@ -108,12 +108,21 @@ function PayCardForm({ card, statement, accounts, onSave, onCancel }) {
   );
 }
 
-function RenameForm({ account, onSave, onCancel }) {
-  const submit = (event) => onSave({ name: formValues(event).name.trim() });
+function EditForm({ account, onSave, onCancel }) {
+  const submit = (event) => {
+    const values = formValues(event);
+    onSave({
+      name: values.name.trim(),
+      last4: values.last4.trim(),
+      paymentMethods: values.paymentMethods.split(',').map((s) => s.trim()).filter(Boolean),
+    });
+  };
   return (
     <form className="grid" onSubmit={submit}>
       <Field label="Nombre"><input name="name" required maxLength="60" defaultValue={account.name} /></Field>
-      <p className="muted wide">Los movimientos de la cuenta no cambian: solo se muestra con el nuevo nombre.</p>
+      <Field label="Últimos 4 dígitos (opcional)"><input name="last4" pattern="\d{4}" maxLength="4" inputMode="numeric" defaultValue={account.last4 || ''} /></Field>
+      <Field label="Medios de pago, separados por comas"><input name="paymentMethods" placeholder="yape, efectivo" defaultValue={(account.paymentMethods || []).join(', ')} /></Field>
+      <p className="muted wide">Los movimientos de la cuenta no cambian. Los medios de pago ayudan a reconocer la cuenta al leer un comprobante.</p>
       <div className="actions"><button>Guardar</button><button type="button" className="link" onClick={onCancel}>Cancelar</button></div>
     </form>
   );
@@ -265,8 +274,8 @@ export default function Accounts({ month }) {
       {dating && <Modal title={`Fechas de ${dating.name}`} onClose={() => setDating(null)}>
         <CardDatesForm card={dating} onSave={saveDates} onCancel={() => setDating(null)} />
       </Modal>}
-      {renaming && <Modal title={`Renombrar ${renaming.name}`} onClose={() => setRenaming(null)}>
-        <RenameForm account={renaming} onSave={rename} onCancel={() => setRenaming(null)} />
+      {renaming && <Modal title={`Editar ${renaming.name}`} onClose={() => setRenaming(null)}>
+        <EditForm account={renaming} onSave={rename} onCancel={() => setRenaming(null)} />
       </Modal>}
       {actionError}
       <section className="account-grid">
