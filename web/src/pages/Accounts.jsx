@@ -254,7 +254,7 @@ export default function Accounts({ month }) {
         body: {
           ...rest,
           initialBalance,
-          creditLimit: isCard ? toCents(creditLimit) : null,
+          creditLimit: isCard && creditLimit ? toCents(creditLimit) : null,
           ...(isCard && { statementDay: statementDay ? Number(statementDay) : null, dueDay: dueDay ? Number(dueDay) : null }),
           paymentMethods: values.paymentMethods.split(',').map((s) => s.trim()).filter(Boolean),
         },
@@ -307,7 +307,7 @@ export default function Accounts({ month }) {
           <Field label="Moneda"><select name="currency"><option>PEN</option><option>USD</option></select></Field>
           {kind === 'card' ? (
             <>
-              <Field label="Línea de crédito"><input name="creditLimit" type="number" step="0.01" min="0.01" required /></Field>
+              <Field label="Línea de crédito (vacía si usa la de otra tarjeta)"><input name="creditLimit" type="number" step="0.01" min="0.01" /></Field>
               <Field label="Deuda actual"><input name="debt" type="number" step="0.01" min="0" defaultValue="0" /></Field>
               <Field label="Día de cierre (opcional)"><input name="statementDay" type="number" min="1" max="31" /></Field>
               <Field label="Día de pago (opcional)"><input name="dueDay" type="number" min="1" max="31" /></Field>
