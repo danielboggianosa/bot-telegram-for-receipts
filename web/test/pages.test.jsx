@@ -41,16 +41,18 @@ describe('pantallas del panel', () => {
     expect(crashes).toEqual([]);
   });
 
-  it('una cuenta se puede renombrar', async () => {
+  it('una cuenta se puede editar: nombre, dígitos y medios de pago', async () => {
     const { main, crashes, done } = await openPage('Cuentas');
-    within(main).getAllByRole('button', { name: /Renombrar/ })[0].click();
+    within(main).getAllByRole('button', { name: /Editar/ })[0].click();
     const dialog = await screen.findByRole('dialog');
     const input = within(dialog).getByLabelText('Nombre');
     fireEvent.change(input, { target: { value: '  BCP Sueldo  ' } });
+    fireEvent.change(within(dialog).getByLabelText('Últimos 4 dígitos (opcional)'), { target: { value: '4821' } });
+    fireEvent.change(within(dialog).getByLabelText('Medios de pago, separados por comas'), { target: { value: 'yape, , plin ' } });
     fireEvent.submit(input.form);
     await waitFor(() => expect(sent).toHaveLength(1));
     done();
-    expect(sent[0]).toMatchObject({ method: 'PATCH', path: expect.stringMatching(/^\/accounts\/a\d$/), body: { name: 'BCP Sueldo' } });
+    expect(sent[0]).toMatchObject({ method: 'PATCH', path: expect.stringMatching(/^\/accounts\/a\d$/), body: { name: 'BCP Sueldo', last4: '4821', paymentMethods: ['yape', 'plin'] } });
     expect(crashes).toEqual([]);
   });
 

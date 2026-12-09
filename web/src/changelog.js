@@ -3,6 +3,13 @@
 // Las pruebas fallan si no coinciden. Usa 2.x.0 para funciones nuevas y 2.x.y para arreglos.
 export const CHANGELOG = [
   {
+    version: '2.9.0',
+    date: '2026-12-09',
+    items: [
+      'En Cuentas, «Editar» (antes «Renombrar») también cambia los últimos 4 dígitos y los medios de pago, sin tener que crear la cuenta de nuevo.',
+    ],
+  },
+  {
     version: '2.8.0',
     date: '2026-12-09',
     items: [

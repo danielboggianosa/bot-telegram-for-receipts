@@ -1,6 +1,6 @@
 {
   "name": "bot-telegram",
-  "version": "2.8.0",
+  "version": "2.9.0",
   "description": "Bot de Telegram y panel web para gastos, presupuestos y cuentas",
   "main": "src/index.js",
   "scripts": {
