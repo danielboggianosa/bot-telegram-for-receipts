@@ -10,7 +10,7 @@ function QuickSelect({ label, options, onPick }) {
   return (
     <select aria-label={label} value="" onChange={(e) => e.target.value && onPick(e.target.value)}>
       <option value="">{label}…</option>
-      {options.map((o) => <option key={o._id} value={o._id}>{o.name}</option>)}
+      {options.map((o) => <option key={o._id} value={o._id}>{o.name}{o.currency ? ` (${o.currency})` : ''}</option>)}
     </select>
   );
 }
@@ -33,7 +33,7 @@ function PendingRow({ t, accounts, categories, onSave, onReceipt }) {
           <button type="button" className="secondary" onClick={() => setTransfer(true)}><Icon name="right-left" /> Entre mis cuentas</button>
         </> : <>
           <select aria-label="Cuenta de origen" value={source} onChange={(e) => setSource(e.target.value)}>
-            <option value="">Desde…</option>{own.map((a) => <option key={a._id} value={a._id}>{a.name}</option>)}
+            <option value="">Desde…</option>{own.map((a) => <option key={a._id} value={a._id}>{a.name} ({a.currency})</option>)}
           </select>
           <QuickSelect label="Hacia" options={own.filter((a) => a._id !== source)}
             onPick={(toAccountId) => source && onSave(t, { type: 'transfer', accountId: source, toAccountId, status: 'confirmed' })} />

@@ -21,7 +21,7 @@ function GoalForm({ goal, accounts, onSave, onCancel }) {
       <Field label="Fecha límite (opcional)"><input name="deadline" type="date" min={todayDate()} defaultValue={goal.deadline || ''} /></Field>
       <Field label="Cuenta de ahorro (opcional)"><select key={currency} name="accountId" defaultValue={goal.accountId || ''}>
         <option value="">Sin cuenta: anoto los aportes a mano</option>
-        {accounts.filter((a) => a.currency === currency && (!a.archived || a._id === goal.accountId)).map((a) => <option key={a._id} value={a._id}>{a.name}</option>)}
+        {accounts.filter((a) => a.currency === currency && (!a.archived || a._id === goal.accountId)).map((a) => <option key={a._id} value={a._id}>{a.name} ({a.currency})</option>)}
       </select></Field>
       <p className="muted wide">Con una cuenta, lo ahorrado es su saldo y avanza solo con tus movimientos. Sin cuenta, registras cada aporte desde esta pantalla.</p>
       <div className="actions"><button>Guardar</button><button type="button" className="link" onClick={onCancel}>Cancelar</button></div>

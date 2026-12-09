@@ -318,7 +318,7 @@ export default function Transactions({ month }) {
           </select>
           <select aria-label="Cuenta" value={filters.accountId} onChange={setFilter('accountId')}>
             <option value="">Todas las cuentas</option><option value="none">Sin cuenta</option>
-            {accounts.map((a) => <option key={a._id} value={a._id}>{a.name}</option>)}
+            {accounts.map((a) => <option key={a._id} value={a._id}>{a.name} ({a.currency})</option>)}
           </select>
           {filtering && <button type="button" className="link" onClick={() => setFilters({ text: '', type: '', categoryId: '', accountId: '' })}>Limpiar</button>}
         </div>
@@ -335,7 +335,7 @@ export default function Transactions({ month }) {
             {sameCurrency && (
               <select aria-label="Cambiar cuenta" value="" onChange={(e) => e.target.value && batch({ accountId: e.target.value })}>
                 <option value="">Cambiar cuenta…</option>
-                {accounts.filter((a) => a.currency === sameCurrency && !a.archived).map((a) => <option key={a._id} value={a._id}>{a.name}</option>)}
+                {accounts.filter((a) => a.currency === sameCurrency && !a.archived).map((a) => <option key={a._id} value={a._id}>{a.name} ({a.currency})</option>)}
               </select>
             )}
             {!onlyExpenses && <small className="muted">La categoría en lote es solo para gastos.</small>}

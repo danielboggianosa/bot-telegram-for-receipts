@@ -3,6 +3,13 @@
 // Las pruebas fallan si no coinciden. Usa 2.x.0 para funciones nuevas y 2.x.y para arreglos.
 export const CHANGELOG = [
   {
+    version: '2.12.2',
+    date: '2026-12-09',
+    items: [
+      'Los selectores de cuentas (filtros de Movimientos, Recurrentes, Metas, Revisión y transferencias) muestran la moneda junto al nombre, para distinguir cuentas que se llaman igual.',
+    ],
+  },
+  {
     version: '2.12.1',
     date: '2026-12-09',
     items: [
