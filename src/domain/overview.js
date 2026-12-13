@@ -37,18 +37,22 @@ function buildOverview({ window, previous, today, currency, lines, transactions,
     const projected = sum(own, 'limit');
     const budgeted = sum(own, 'spent');
     const spent = sum(expenses.filter((t) => t.date >= window.start && t.date <= window.end));
-    const available = projected - budgeted;
+    // Todo lo gastado descuenta, también lo de categorías sin presupuesto.
+    const outside = Math.max(0, spent - budgeted);
+    const available = projected - budgeted - outside;
 
     const current = cumulative(expenses, window, today);
     const inWindow = expenses.filter((t) => t.date >= window.start && t.date <= today);
-    const spentToday = sum(inWindow.filter((t) => t.date === today));
-    // El gasto por día se fija al empezar el día: lo gastado hoy no lo recalcula.
-    const availableAtDayStart = available + spentToday;
+    // Lo de hoy que cuenta contra el gasto diario: los pagos fijos (recurrentes) ya estaban reservados.
+    const spentToday = sum(inWindow.filter((t) => t.date === today && !t.recurringId));
     // Los fijos (recurrentes) caen en su fecha; lo variable sigue el ritmo diario observado.
     const variable = sum(inWindow.filter((t) => !t.recurringId && t.date < today));
     const rate = elapsed > 1 ? variable / (elapsed - 1) : sum(inWindow.filter((t) => !t.recurringId));
     const pending = upcoming.filter((u) => u.date <= window.end);
     const fixedPending = sum(pending);
+    // El gasto por día se fija al empezar el día (lo gastado hoy no lo recalcula) y deja aparte
+    // los pagos fijos que aún faltan, para no gastarse el dinero del alquiler o los servicios.
+    const freeAtDayStart = available - fixedPending + spentToday;
     const spentNow = current[elapsed - 1] ?? spent;
     let running = spentNow;
     const forecast = current.map((value, i) => {
@@ -79,10 +83,10 @@ function buildOverview({ window, previous, today, currency, lines, transactions,
         budgeted,
         spent,
         // Gastos de categorías sin presupuesto en este periodo.
-        outside: Math.max(0, spent - budgeted),
+        outside,
         available,
         // Cuánto se puede gastar por día, contando hoy, para no pasarse.
-        dailyAllowance: availableAtDayStart > 0 ? Math.floor(availableAtDayStart / (daysLeft + 1)) : 0,
+        dailyAllowance: freeAtDayStart > 0 ? Math.floor(freeAtDayStart / (daysLeft + 1)) : 0,
         spentToday,
         // Lo que se habría gastado a estas alturas si se gastara parejo.
         expectedByNow: Math.round((projected * elapsed) / days),

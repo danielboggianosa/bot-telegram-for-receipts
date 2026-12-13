@@ -28,10 +28,11 @@ test('inicio: disponible, ritmo, proyección y comparación', () => {
     assert.equal(result.projected, 1100);
     assert.equal(result.spent, 620);
     assert.equal(result.outside, 100);
-    assert.equal(result.available, 580);
+    // Lo gastado fuera de presupuesto (100) también descuenta.
+    assert.equal(result.available, 480);
     assert.equal(result.window.elapsed, 5);
     assert.equal(result.window.daysLeft, 5);
-    assert.equal(result.dailyAllowance, Math.floor(580 / 6));
+    assert.equal(result.dailyAllowance, Math.floor(480 / 6));
     assert.equal(result.expectedByNow, 550);
     assert.equal(result.projectedClose, 620 + 155 * 6);
     assert.equal(result.previousByNow, 300);
@@ -50,7 +51,8 @@ test('inicio: gasto por día fijo durante el día y proyección con fijos', () =
     const before = [tx('2026-12-01', 500, { recurringId: 'r' }), tx('2026-12-02', 100), tx('2026-12-04', 100)];
     const morning = buildOverview({ ...base, lines: line(700), transactions: before });
     const night = buildOverview({ ...base, lines: line(760), transactions: [...before, tx('2026-12-05', 60)] });
-    assert.equal(morning.dailyAllowance, Math.floor(900 / 6));
+    // Quedan 900, pero 300 son del fijo del día 8: se reparten 600 en 6 días.
+    assert.equal(morning.dailyAllowance, Math.floor(600 / 6));
     assert.equal(night.dailyAllowance, morning.dailyAllowance);
     assert.equal(night.spentToday, 60);
     // variable 200 en 4 días = 50/día; fijo de 300 el día 8.
@@ -75,4 +77,18 @@ test('inicio: gasto por día del periodo, solo gastos en la moneda elegida', () 
     assert.equal(result.daily.length, 31);
     assert.deepEqual(result.daily[1], { date: '2026-12-02', total: 2000, categories: { food: 1500, taxi: 500 }, recurring: 0, recurringCategories: {} });
     assert.equal(result.daily.reduce((a, d) => a + d.total, 0), result.spent);
+});
+
+test('inicio: pagar un fijo hoy no infla ni gasta lo de hoy', () => {
+    const base = { window: { start: '2026-12-01', end: '2026-12-10' }, previous: null, today: '2026-12-05', currency: 'PEN' };
+    // Presupuesto 1000 + alquiler 500 (recurrente). Antes de pagarlo, el alquiler está pendiente.
+    const before = buildOverview({ ...base, upcoming: [{ date: '2026-12-05', amount: 500 }],
+        lines: [{ categoryId: 'a', currency: 'PEN', limit: 1500, spent: 400, level: 'ok' }], transactions: [tx('2026-12-02', 400)] });
+    const after = buildOverview({ ...base, upcoming: [],
+        lines: [{ categoryId: 'a', currency: 'PEN', limit: 1500, spent: 900, level: 'ok' }],
+        transactions: [tx('2026-12-02', 400), tx('2026-12-05', 500, { recurringId: 'r' })] });
+    assert.equal(before.dailyAllowance, Math.floor(600 / 6));
+    assert.equal(after.dailyAllowance, before.dailyAllowance);
+    assert.equal(after.spentToday, 0);
+    assert.equal(after.available, 600);
 });
