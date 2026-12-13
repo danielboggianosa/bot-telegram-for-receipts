@@ -153,7 +153,7 @@ export default function Home({ currency, currentPeriod, goTo }) {
       <section className="tiles">
         <Stat tone={overview.available < 0 ? 'danger' : 'success'} icon="wallet" label={overview.available < 0 ? 'Excedido' : 'Disponible'}
           value={show(Math.abs(overview.available))}>
-          <small>de {show(overview.projected)} proyectado · {days(window.daysLeft)} restantes</small>
+          <small>de {show(overview.projected)} proyectado · {days(window.daysLeft)} restantes{overview.fixedPending > 0 && ` · ${show(overview.fixedPending)} son de pagos fijos pendientes`}</small>
         </Stat>
         <Stat tone={overview.spentToday > overview.dailyAllowance ? 'warning' : 'primary'} icon="calendar-day" label="Puedes gastar hoy" value={show(overview.dailyAllowance)}>
           {overview.dailyAllowance > 0 && <Bar value={overview.spentToday} max={overview.dailyAllowance} />}

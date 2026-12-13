@@ -3,6 +3,14 @@
 // Las pruebas fallan si no coinciden. Usa 2.x.0 para funciones nuevas y 2.x.y para arreglos.
 export const CHANGELOG = [
   {
+    version: '2.12.3',
+    date: '2026-12-13',
+    items: [
+      'Arreglo: el «Disponible» de Inicio ahora descuenta todo lo que gastas, también en categorías sin presupuesto.',
+      'Arreglo: «Puedes gastar hoy» deja aparte los pagos fijos que aún faltan (alquiler, servicios…) y ya no sube el día que pagas uno.',
+    ],
+  },
+  {
     version: '2.12.2',
     date: '2026-12-09',
     items: [
