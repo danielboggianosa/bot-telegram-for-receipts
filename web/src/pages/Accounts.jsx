@@ -10,11 +10,13 @@ const STYLES = {
   bank: { tone: 'primary', icon: 'building-columns' },
   card: { tone: 'warning', icon: 'credit-card' },
   wallet: { tone: 'info', icon: 'mobile-screen' },
+  loan: { tone: 'danger', icon: 'hand-holding-dollar' },
 };
-const KINDS = { cash: 'Efectivo', bank: 'Banco', card: 'Tarjeta de crédito', wallet: 'Billetera (Yape, Plin)' };
+const KINDS = { cash: 'Efectivo', bank: 'Banco', card: 'Tarjeta de crédito', wallet: 'Billetera (Yape, Plin)', loan: 'Préstamo' };
+const LOAN_KINDS = { borrowed: 'Me prestaron', lent: 'Presté' };
 
 // El monto destacado de la tarjeta: disponible si tiene línea de crédito; si no, saldo.
-const shownAmount = (a) => (a.credit ? a.credit.available : a.balance);
+const shownAmount = (a) => (a.loanStatus ? a.loanStatus.pending : a.credit ? a.credit.available : a.balance);
 // En una línea compartida el disponible está en la moneda de la tarjeta principal.
 const creditCurrency = (a) => a.credit?.shared?.parts[0].currency || a.currency;
 const usesOtherLine = (a) => Boolean(a.credit?.shared && a.credit.shared.mainId !== a._id);
@@ -45,13 +47,14 @@ const Action = ({ icon, label, ...props }) => (
 );
 
 // Todas las tarjetas comparten estructura: título, monto, detalle y acciones al pie.
-function AccountCard({ account: a, names, statement: s, open, onView, onAdjust, onLimit, onToggle, onDates, onPay, onRename }) {
+function AccountCard({ account: a, names, statement: s, open, onView, onAdjust, onLimit, onToggle, onDates, onPay, onRename, onLoanPay }) {
   const { tone, icon } = STYLES[a.kind];
   const { credit } = a;
   // Se redondea hacia abajo para no mostrar 100 % mientras quede línea disponible.
   const percent = credit && Math.floor((credit.used / credit.limit) * 100);
   const amount = shownAmount(a);
   const linked = usesOtherLine(a);
+  const loan = a.loanStatus;
   const methods = (a.paymentMethods || []).join(', ');
 
   return (
@@ -65,11 +68,20 @@ function AccountCard({ account: a, names, statement: s, open, onView, onAdjust, 
           <span className="stat-icon"><Icon name={icon} /></span>
         </header>
         <div>
-          <span className="muted">{credit ? (credit.shared ? 'Disponible de la línea compartida' : 'Disponible') : 'Saldo'}{a.archived && ' · Archivada'}</span>
-          <strong className={amount < 0 ? 'error' : ''}>{money(amount, creditCurrency(a))}</strong>
+          <span className="muted">{loan ? (loan.settled ? 'Pagado' : loan.direction === 'borrowed' ? 'Debes' : 'Te deben') : credit ? (credit.shared ? 'Disponible de la línea compartida' : 'Disponible') : 'Saldo'}{a.archived && ' · Archivada'}</span>
+          <strong className={amount < 0 || (loan?.direction === 'borrowed' && amount > 0) ? 'error' : ''}>{money(amount, creditCurrency(a))}</strong>
         </div>
         <div className="account-detail">
-          {linked ? (
+          {loan ? (
+            <>
+              <Bar value={loan.paid} max={loan.principal} />
+              <span>{loan.direction === 'borrowed' ? 'Pagado' : 'Te devolvieron'} {money(loan.paid, a.currency)} de {money(loan.principal, a.currency)} · {a.loan.with}</span>
+              {!loan.settled && (loan.installmentsLeft || loan.nextDue) && <span>
+                {loan.installmentsLeft ? `Faltan ${loan.installmentsLeft} ${loan.installmentsLeft === 1 ? 'cuota' : 'cuotas'} de ${money(loan.installmentAmount, a.currency)}` : ''}
+                {loan.installmentsLeft && loan.nextDue ? ' · ' : ''}{loan.nextDue ? `próxima el ${dayMonth(loan.nextDue)}` : ''}
+              </span>}
+            </>
+          ) : linked ? (
             <>
               <Bar value={credit.used} max={credit.limit} level={credit.level} />
               <span>Debes {money(Math.max(0, -a.balance), a.currency)} · usa la línea de {names.get(credit.shared.mainId)}</span>
@@ -100,7 +112,9 @@ function AccountCard({ account: a, names, statement: s, open, onView, onAdjust, 
       </div>
       <footer>
         <Action icon={open ? 'eye-slash' : 'list'} label={open ? 'Ocultar' : 'Movimientos'} aria-pressed={open} onClick={onView} />
-        {!a.archived && <Action icon="sliders" label="Ajustar" title="Ajustar saldo" onClick={onAdjust} />}
+        {!a.archived && !loan && <Action icon="sliders" label="Ajustar" title="Ajustar saldo" onClick={onAdjust} />}
+        {loan && !a.archived && !loan.settled && <Action icon="money-check-dollar" label={loan.direction === 'borrowed' ? 'Pagar' : 'Me pagó'}
+          title={loan.direction === 'borrowed' ? 'Registrar un pago del préstamo' : 'Registrar lo que te devolvieron'} onClick={onLoanPay} />}
  {a.kind === 'card' && !a.archived && <Action icon="money-check-dollar" label="Pagar" title="Pagar la tarjeta desde otra cuenta" onClick={onPay} />}
         {a.kind === 'card' && <Action icon="calendar-days" label="Fechas" title="Día de cierre y de pago" onClick={onDates} />}
         {a.kind === 'card' && <Action icon="gauge" label="Línea" title={a.creditLimit || a.sharesLimitWith ? 'Cambiar línea' : 'Agregar línea'} onClick={onLimit} />}
@@ -114,7 +128,7 @@ function AccountCard({ account: a, names, statement: s, open, onView, onAdjust, 
 // Pago de la tarjeta: una transferencia desde una cuenta propia en la misma moneda.
 function PayCardForm({ card, statement, accounts, onSave, onCancel }) {
   const [amount, setAmount] = useState(statement?.toPay ? (statement.toPay / 100).toFixed(2) : '');
-  const sources = accounts.filter((a) => a.currency === card.currency && a.kind !== 'card' && !a.archived);
+  const sources = accounts.filter((a) => a.currency === card.currency && !['card', 'loan'].includes(a.kind) && !a.archived);
   const submit = (event) => {
     const values = formValues(event);
     onSave({ type: 'transfer', date: values.date, amount: amountToCents(amount), currency: card.currency,
@@ -186,6 +200,81 @@ function LimitForm({ card, accounts, onSave, onCancel }) {
   );
 }
 
+// Préstamo nuevo: quién, cuánto, cuotas y la cuenta donde entró (o de donde salió) el dinero.
+function LoanForm({ accounts, onSave, onCancel }) {
+  const [direction, setDirection] = useState('borrowed');
+  const [currency, setCurrency] = useState('PEN');
+  const [accountId, setAccountId] = useState('');
+  const [principal, setPrincipal] = useState('');
+  const [pending, setPending] = useState('');
+  const [installment, setInstallment] = useState('');
+  const own = accounts.filter((a) => !a.archived && a.currency === currency && a.kind !== 'loan');
+  const borrowed = direction === 'borrowed';
+  const submit = (event) => {
+    const values = formValues(event);
+    onSave({
+      direction, currency, with: values.with, name: values.name, date: values.date, accountId: accountId || null,
+      principal: amountToCents(principal), pending: accountId || !pending ? undefined : amountToCents(pending),
+      installments: values.installments ? Number(values.installments) : null,
+      installmentAmount: amountToCents(installment) || null,
+      dueDay: values.dueDay ? Number(values.dueDay) : null,
+    });
+  };
+  return (
+    <form className="grid" onSubmit={submit}>
+      <Field label="Tipo"><select value={direction} onChange={(e) => setDirection(e.target.value)}>
+        {Object.entries(LOAN_KINDS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+      </select></Field>
+      <Field label={borrowed ? '¿Quién te prestó?' : '¿A quién le prestaste?'}><input name="with" required maxLength="60" placeholder={borrowed ? 'BCP, papá…' : 'Ana'} /></Field>
+      <Field label="Moneda"><select value={currency} onChange={(e) => { setCurrency(e.target.value); setAccountId(''); }}><option>PEN</option><option>USD</option></select></Field>
+      <div className="field"><span>Monto del préstamo</span><AmountInput label="Monto del préstamo" value={principal} onChange={setPrincipal} currency={currency} /></div>
+      <Field label="Fecha"><input name="date" type="date" required defaultValue={todayDate()} /></Field>
+      <Field label={borrowed ? '¿En qué cuenta entró el dinero?' : '¿De qué cuenta salió el dinero?'}><select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+        <option value="">Ninguna: ya lo tenía registrado</option>
+        {own.map((a) => <option key={a._id} value={a._id}>{a.name} ({a.currency})</option>)}
+      </select></Field>
+      {!accountId && <div className="field"><span>{borrowed ? 'Lo que debes hoy' : 'Lo que te deben hoy'} (si ya pagaste una parte)</span>
+        <AmountInput label="Pendiente hoy" value={pending} onChange={setPending} currency={currency} required={false} placeholder="Igual al monto" /></div>}
+      <Field label="Número de cuotas (opcional)"><input name="installments" type="number" min="1" max="600" /></Field>
+      <div className="field"><span>Monto de cada cuota (opcional)</span><AmountInput label="Monto de la cuota" value={installment} onChange={setInstallment} currency={currency} required={false} /></div>
+      <Field label="Día de pago (opcional)"><input name="dueDay" type="number" min="1" max="31" /></Field>
+      <Field label="Nombre en la app (opcional)"><input name="name" maxLength="60" placeholder={borrowed ? 'Préstamo de …' : 'Préstamo a …'} /></Field>
+      <p className="muted wide">{accountId
+        ? `Registro una transferencia ${borrowed ? 'desde el préstamo hacia esa cuenta' : 'desde esa cuenta hacia el préstamo'}: no cuenta como ${borrowed ? 'ingreso' : 'gasto'} ni toca tus presupuestos.`
+        : 'Sin cuenta, solo anoto la deuda: tus saldos no cambian.'}</p>
+      <div className="actions"><button>Crear préstamo</button><button type="button" className="link" onClick={onCancel}>Cancelar</button></div>
+    </form>
+  );
+}
+
+// Pago de una cuota (o devolución recibida). La parte de interés va como gasto (o ingreso); el resto baja la deuda.
+function LoanPaymentForm({ loan, accounts, onSave, onCancel }) {
+  const status = loan.loanStatus;
+  const borrowed = status.direction === 'borrowed';
+  const [amount, setAmount] = useState(status.installmentAmount ? (Math.min(status.installmentAmount, status.pending) / 100).toFixed(2) : '');
+  const [interest, setInterest] = useState('');
+  const own = accounts.filter((a) => !a.archived && a.currency === loan.currency && a.kind !== 'loan');
+  const submit = (event) => {
+    const values = formValues(event);
+    onSave({ amount: amountToCents(amount), interest: amountToCents(interest) || 0, date: values.date, accountId: values.accountId });
+  };
+  return (
+    <form className="grid" onSubmit={submit}>
+      <p className="wide">{borrowed ? 'Debes' : 'Te deben'} <b>{money(status.pending, loan.currency)}</b>.</p>
+      <div className="field"><span>{borrowed ? 'Pagaste' : 'Te devolvieron'}</span><AmountInput label="Monto del pago" value={amount} onChange={setAmount} currency={loan.currency} /></div>
+      <div className="field"><span>De eso, intereses (opcional)</span><AmountInput label="Intereses" value={interest} onChange={setInterest} currency={loan.currency} required={false} /></div>
+      <Field label="Fecha"><input name="date" type="date" required defaultValue={todayDate()} /></Field>
+      <Field label={borrowed ? 'Pagaste desde' : 'Entró en'}><select name="accountId" required defaultValue={own[0]?._id}>
+        {own.map((a) => <option key={a._id} value={a._id}>{a.name} ({a.currency})</option>)}
+      </select></Field>
+      <p className="muted wide">{borrowed
+        ? 'Lo que no es interés baja tu deuda con una transferencia. Los intereses se registran como gasto (categoría «Intereses», si la tienes).'
+        : 'Lo que no es interés baja lo que te deben. Los intereses se registran como ingreso.'}</p>
+      <div className="actions"><button>Registrar</button><button type="button" className="link" onClick={onCancel}>Cancelar</button></div>
+    </form>
+  );
+}
+
 function CardDatesForm({ card, onSave, onCancel }) {
   const submit = (event) => {
     const values = formValues(event);
@@ -207,6 +296,8 @@ export default function Accounts({ month }) {
   const [dating, setDating] = useState(null);
   const [renaming, setRenaming] = useState(null);
   const [limiting, setLimiting] = useState(null);
+  const [lending, setLending] = useState(false);
+  const [loanPaying, setLoanPaying] = useState(null);
   const [selectedId, setSelectedId] = useState('');
   const [kind, setKind] = useState('cash');
   const [creating, setCreating] = useState(false);
@@ -264,6 +355,19 @@ export default function Accounts({ month }) {
       reload();
     });
   };
+  const createLoan = (body) => run(async () => {
+    if (!(body.principal > 0)) throw new Error('Escribe el monto del préstamo');
+    await api('/loans', { method: 'POST', body });
+    setLending(false);
+    reload();
+  });
+  const payLoan = (body) => run(async () => {
+    if (!(body.amount > 0)) throw new Error('Escribe cuánto se pagó');
+    await api(`/loans/${loanPaying._id}/payments`, { method: 'POST', body });
+    setLoanPaying(null);
+    setVersion((v) => v + 1);
+    reload();
+  });
   const saveLimit = (body) => run(async () => {
     if (!body.sharesLimitWith && !(body.creditLimit > 0)) throw new Error('Escribe un número mayor que cero, por ejemplo 5000.00');
     await api(`/accounts/${limiting._id}`, { method: 'PATCH', body });
@@ -303,7 +407,7 @@ export default function Accounts({ month }) {
           {formError}
           <form className="grid" onSubmit={create}>
           <Field label="Nombre"><input name="name" required maxLength="60" /></Field>
-          <Field label="Tipo"><select name="kind" value={kind} onChange={(e) => setKind(e.target.value)}>{Object.entries(KINDS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+          <Field label="Tipo"><select name="kind" value={kind} onChange={(e) => setKind(e.target.value)}>{Object.entries(KINDS).filter(([v]) => v !== 'loan').map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
           <Field label="Moneda"><select name="currency"><option>PEN</option><option>USD</option></select></Field>
           {kind === 'card' ? (
             <>
@@ -330,6 +434,15 @@ export default function Accounts({ month }) {
       {dating && <Modal title={`Fechas de ${dating.name}`} onClose={() => setDating(null)}>
         <CardDatesForm card={dating} onSave={saveDates} onCancel={() => setDating(null)} />
       </Modal>}
+      <div className="page-actions"><button type="button" className="secondary" onClick={() => setLending(true)}><Icon name="hand-holding-dollar" /> Nuevo préstamo</button></div>
+      {lending && <Modal title="Nuevo préstamo" onClose={() => setLending(false)}>
+        {actionError}
+        <LoanForm accounts={accounts} onSave={createLoan} onCancel={() => setLending(false)} />
+      </Modal>}
+      {loanPaying && <Modal title={`${loanPaying.loanStatus.direction === 'borrowed' ? 'Pagar' : 'Cobrar'} ${loanPaying.name}`} onClose={() => setLoanPaying(null)}>
+        {actionError}
+        <LoanPaymentForm loan={loanPaying} accounts={accounts} onSave={payLoan} onCancel={() => setLoanPaying(null)} />
+      </Modal>}
       {limiting && <Modal title={`Línea de ${limiting.name}`} onClose={() => setLimiting(null)}>
         <LimitForm card={limiting} accounts={accounts} onSave={saveLimit} onCancel={() => setLimiting(null)} />
       </Modal>}
@@ -340,7 +453,7 @@ export default function Accounts({ month }) {
       <section className="account-grid">
         {[...accounts].sort(byAmount).map((a) => (
           <AccountCard key={a._id} account={a} statement={statements.get(a._id)} open={a._id === selectedId}
-            onPay={() => setPaying(a)} onDates={() => setDating(a)} onRename={() => setRenaming(a)}
+            onPay={() => setPaying(a)} onDates={() => setDating(a)} onRename={() => setRenaming(a)} onLoanPay={() => setLoanPaying(a)}
             onView={() => setSelectedId(a._id === selectedId ? '' : a._id)}
             names={names} onAdjust={() => adjust(a)} onLimit={() => setLimiting(a)} onToggle={() => toggle(a)} />
         ))}

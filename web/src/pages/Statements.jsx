@@ -37,7 +37,7 @@ export default function Statements({ goTo }) {
   const [run, actionError] = useAction();
   if (!data) return <Status error={error} />;
   const [accounts, categories] = data;
-  const active = accounts.filter((a) => !a.archived);
+  const active = accounts.filter((a) => !a.archived && a.kind !== 'loan');
 
   const work = (task) => run(async () => {
     setBusy(true);

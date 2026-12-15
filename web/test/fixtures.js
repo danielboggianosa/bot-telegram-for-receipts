@@ -7,7 +7,7 @@ const { buildOverview } = require('../../src/domain/overview.js');
 const { receiptInsights } = require('../../src/domain/receiptInsights.js');
 const { plainDecimals } = require('../../src/domain/decimals.js');
 const { receiptDetail } = require('../../src/domain/receiptDetail.js');
-const { budgetProgress, analyze, accountBalances, creditStatuses } = require('../../src/domain/finance.js');
+const { budgetProgress, analyze, accountBalances, creditStatuses, loanStatus } = require('../../src/domain/finance.js');
 const { recurringReport } = require('../../src/domain/recurring.js');
 const { goalProgress } = require('../../src/domain/goals.js');
 const { lastMonths } = require('../../src/domain/dates.js');
@@ -24,6 +24,8 @@ const accounts = [
   { _id: 'a1', name: 'BCP Ahorros', currency: 'PEN', kind: 'bank', balance: 842050, archived: false },
   { _id: 'a2', name: 'Visa Interbank', currency: 'PEN', kind: 'card', balance: -125000, creditLimit: 160000, archived: false },
   // Los dólares de la misma tarjeta: usan la línea en soles.
+  { _id: 'a4', name: 'Préstamo de BCP', currency: 'PEN', kind: 'loan', balance: -250000, archived: false,
+    loan: { direction: 'borrowed', with: 'BCP', principal: 300000, startDate: '2026-10-05', installments: 12, installmentAmount: 27000, dueDay: 5 } },
   { _id: 'a3', name: 'Visa Interbank USD', currency: 'USD', kind: 'card', balance: -1000, creditLimit: null, sharesLimitWith: 'a2', archived: false },
 ];
 export const transactions = [
@@ -62,7 +64,7 @@ export const routes = {
   '/categories': () => categories,
   '/accounts': () => {
     const credits = creditStatuses(accounts, new Map(accounts.map((a) => [a._id, a.balance])), () => ({ rate: 3.75, date: today }));
-    return accounts.map((a) => ({ ...a, credit: credits.get(a._id) || null }));
+    return accounts.map((a) => ({ ...a, credit: credits.get(a._id) || null, loanStatus: loanStatus(a, a.balance, [], today) }));
   },
   'POST /statements/preview': () => ({
     account: { _id: 'a2', name: 'Visa Interbank', currency: 'PEN', kind: 'card' }, invert: false, transferAccounts: [], skipped: 0,
@@ -85,7 +87,11 @@ export const routes = {
   '/usage': () => ({ ...usageReport([], ym), entries: [], unmeasured: 0 }),
   '/export/summary': () => ({ accounts: 2, transactions: 3, categories: 5, budgets: 1, receipts: 1, images: 0, cloud: false }),
   '/transactions': (q) => (q.get('status') === 'pending' ? [] : transactions),
-  '/review': () => ({ since: d(1), pending: [], noAccount: [], uncategorized: [], shared: [] }),
+  '/review': () => ({
+    since: d(1), pending: [], noAccount: [], uncategorized: [],
+    // Una cena de S/ 120 entre tres: Ana y Luis deben S/ 40 cada uno.
+    shared: ['Ana', 'Luis'].map((name, person) => ({ _id: 't7', person, with: name, owed: 4000, currency: 'PEN', date: d(1), amount: 12000, merchant: 'Cena', note: '', receiptId: null, people: 2 })),
+  }),
   '/recurring': () => ({ plans, ...recurringReport(plans, transactions, ym) }),
   '/overview': () => ({
     today, period: null, month: ym, calendar, review: { pending: 0, noAccount: 0, uncategorized: 0 },

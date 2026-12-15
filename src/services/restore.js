@@ -2,7 +2,7 @@ const { createHash } = require('crypto');
 const mongoose = require('mongoose');
 const yauzl = require('yauzl');
 const { OPTIONAL, COLLECTIONS, FORMAT, VERSION, imageEntry, readCollections } = require('./backup');
-const { DEFAULT_CATEGORIES } = require('../models');
+const { DEFAULT_CATEGORIES, migrateShares } = require('../models');
 const { toDated } = require('../domain/cycle');
 
 const { EJSON } = mongoose.mongo.BSON;
@@ -85,6 +85,8 @@ async function replaceCollections(data) {
         await model.collection.deleteMany({});
         if (data[name].length) await model.collection.insertMany(data[name]);
     }
+    // Un respaldo antiguo trae los gastos compartidos con una sola persona.
+    await migrateShares();
 }
 
 async function previewBackup(path) {

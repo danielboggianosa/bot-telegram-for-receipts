@@ -408,3 +408,23 @@ test('línea compartida: la deuda en dólares se descuenta del disponible en sol
     const without = creditStatuses([pen, usd], balances).get('p');
     assert.deepEqual([without.available, without.shared.missingRate], [60000, true]);
 });
+
+test('préstamos: lo pendiente sale del saldo y los pagos son transferencias', () => {
+    const { loanStatus, accountBalances, LOAN_START } = require('../src/domain/finance');
+    const loan = { _id: 'L', kind: 'loan', initialBalance: 0, loan: { direction: 'borrowed', with: 'BCP', principal: 300000, startDate: '2026-10-05', installments: 12, installmentAmount: 27000, dueDay: 5 } };
+    const bank = { _id: 'B', kind: 'bank', initialBalance: 0 };
+    const t = (over) => ({ type: 'transfer', status: 'confirmed', currency: 'PEN', ...over });
+    const list = [
+        t({ date: '2026-10-05', amount: 300000, accountId: 'L', toAccountId: 'B', note: LOAN_START }),
+        t({ date: '2026-11-05', amount: 25000, accountId: 'B', toAccountId: 'L' }),
+        t({ date: '2026-12-05', amount: 25000, accountId: 'B', toAccountId: 'L' }),
+    ];
+    const balances = accountBalances([loan, bank], list);
+    const status = loanStatus(loan, balances.get('L'), list, '2026-12-14');
+    assert.deepEqual([status.pending, status.paid, status.payments, status.installmentsLeft, status.nextDue], [250000, 50000, 2, 10, '2027-01-05']);
+    // Si prestaste, lo pendiente es el saldo positivo y los pagos salen de la cuenta del préstamo.
+    const lent = { ...loan, _id: 'P', loan: { ...loan.loan, direction: 'lent', principal: 10000, installmentAmount: null } };
+    const back = [t({ date: '2026-12-01', amount: 10000, accountId: 'B', toAccountId: 'P', note: LOAN_START }), t({ date: '2026-12-10', amount: 4000, accountId: 'P', toAccountId: 'B' })];
+    const s2 = loanStatus(lent, accountBalances([lent, bank], back).get('P'), back, '2026-12-14');
+    assert.deepEqual([s2.pending, s2.paid, s2.payments, s2.settled], [6000, 4000, 1, false]);
+});

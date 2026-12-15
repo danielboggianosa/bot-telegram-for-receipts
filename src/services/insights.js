@@ -5,6 +5,7 @@ const { lastMonths } = require('../domain/dates');
 const { formatMoney } = require('../domain/money');
 const { currentLines, recurringItems, loadOverview } = require('./overview');
 const { loadGoals } = require('./goals');
+const { openShared } = require('./shared');
 
 const dm = (date) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
 
@@ -41,7 +42,6 @@ async function loadNetWorth(date, months = 12) {
 }
 
 // Lo que otras personas te deben por gastos compartidos.
-const openShared = () => Transaction.find({ 'shared.settledAt': null, shared: { $ne: null }, type: 'expense' }).sort({ date: -1 }).lean();
 
 // Resumen para Telegram: periodo, ritmo, revisión, metas y deudas a favor.
 async function digest(date) {
@@ -70,8 +70,8 @@ async function digest(date) {
     }
     const owed = await openShared();
     if (owed.length) {
-        const byCurrency = ['PEN', 'USD'].map((c) => [c, owed.filter((t) => t.currency === c).reduce((s, t) => s + t.shared.amount, 0)]).filter(([, v]) => v);
-        blocks.push(`👥 Te deben ${byCurrency.map(([c, v]) => formatMoney(v, c)).join(' y ')} (${owed.length} gasto${owed.length === 1 ? '' : 's'})`);
+        const byCurrency = ['PEN', 'USD'].map((c) => [c, owed.filter((t) => t.currency === c).reduce((s, t) => s + t.owed, 0)]).filter(([, v]) => v);
+        blocks.push(`👥 Te deben ${byCurrency.map(([c, v]) => formatMoney(v, c)).join(' y ')} (${owed.length} ${owed.length === 1 ? 'deuda' : 'deudas'})`);
     }
     return `📊 Resumen semanal\n\n${blocks.join('\n\n') || 'Sin movimientos todavía.'}`;
 }

@@ -135,4 +135,66 @@ describe('pantallas del panel', () => {
     done();
     expect(crashes).toEqual([]);
   });
+
+  it('un gasto se divide entre varias personas en partes iguales y se puede editar', async () => {
+    const { main, crashes, done } = await openPage('Movimientos');
+    within(within(main).getByText('Tambo').closest('tr')).getByRole('button', { name: /Editar/ }).click();
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /Gasto compartido/ }));
+    fireEvent.change(within(dialog).getByLabelText('Persona 1'), { target: { value: 'Ana' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Agregar persona/ }));
+    fireEvent.change(within(dialog).getByLabelText('Persona 2'), { target: { value: 'Luis' } });
+    // S/ 45.50 entre tres: 15.16 cada uno y tu parte se queda el centavo que sobra.
+    expect(within(dialog).getByText(/Tu parte: S\/ 15\.18/)).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText('Cuánto te debe la persona 2'), { target: { value: '20' } });
+    fireEvent.submit(within(dialog).getByLabelText('Persona 1').form);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].body.shares).toEqual([
+      { with: 'Ana', amount: 1516, settledAt: null, settlementId: null },
+      { with: 'Luis', amount: 2000, settledAt: null, settlementId: null },
+    ]);
+    done();
+    expect(crashes).toEqual([]);
+  });
+
+  it('en Revisión, cada persona de un gasto compartido paga por separado', async () => {
+    const { main, crashes, done } = await openPage('Revisión');
+    const luis = within(main).getByText('Luis').closest('li');
+    expect(luis.textContent).toMatch(/entre 3/);
+    fireEvent.click(within(luis).getByRole('button', { name: /Me pagó/ }));
+    fireEvent.change(within(luis).getByRole('combobox'), { target: { value: 'a1' } });
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ path: '/transactions/t7/settle', body: { accountId: 'a1', person: 1 } });
+    done();
+    expect(crashes).toEqual([]);
+  });
+
+  it('un préstamo muestra lo que debes y registra un pago con intereses', async () => {
+    const { main, crashes, done } = await openPage('Cuentas');
+    const card = within(main).getByRole('heading', { name: 'Préstamo de BCP' }).closest('article');
+    expect(card.textContent).toMatch(/Debes\s*S\/ 2,500\.00/);
+    expect(card.textContent).toMatch(/Faltan 10 cuotas de S\/ 270\.00/);
+    fireEvent.click(within(card).getByRole('button', { name: /Pagar/ }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Intereses'), { target: { value: '20' } });
+    fireEvent.submit(within(dialog).getByLabelText('Monto del pago').form);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ method: 'POST', path: '/loans/a4/payments', body: { amount: 27000, interest: 2000, accountId: 'a1' } });
+    done();
+    expect(crashes).toEqual([]);
+  });
+
+  it('se crea un préstamo que te hicieron, con la cuenta donde entró el dinero', async () => {
+    const { main, crashes, done } = await openPage('Cuentas');
+    fireEvent.click(within(main).getByRole('button', { name: /Nuevo préstamo/ }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('¿Quién te prestó?'), { target: { value: 'BCP' } });
+    fireEvent.change(within(dialog).getByLabelText('Monto del préstamo'), { target: { value: '3000' } });
+    fireEvent.change(within(dialog).getByLabelText('¿En qué cuenta entró el dinero?'), { target: { value: 'a1' } });
+    fireEvent.submit(within(dialog).getByLabelText('¿Quién te prestó?').form);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ path: '/loans', body: { direction: 'borrowed', with: 'BCP', principal: 300000, accountId: 'a1', currency: 'PEN' } });
+    done();
+    expect(crashes).toEqual([]);
+  });
 });

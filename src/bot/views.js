@@ -1,3 +1,4 @@
+const { sharesOf } = require('../domain/share');
 const { Markup } = require('telegraf');
 const { Category, Account } = require('../models');
 const { formatMoney } = require('../domain/money');
@@ -42,7 +43,7 @@ function describe(t, names) {
     lines.push(`📅 ${t.date}`);
     if (t.merchant) lines.push(`🏪 ${t.merchant}`);
     if (t.note) lines.push(`📝 ${t.note}`);
-    if (t.shared) lines.push(`👥 ${t.shared.with} te ${t.shared.settledAt ? 'devolvió' : 'debe'} ${formatMoney(t.shared.amount, t.currency)}`);
+    for (const s of sharesOf(t)) lines.push(`👥 ${s.with} te ${s.settledAt ? 'devolvió' : 'debe'} ${formatMoney(s.amount, t.currency)}`);
     if (t.status === 'pending') lines.push('⏳ Por confirmar');
     return lines.join('\n');
 }

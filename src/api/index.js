@@ -11,7 +11,7 @@ const { loadViews } = require('../services/periods');
 const { recurringReport, periodRecurring } = require('../domain/recurring');
 const { usageReport } = require('../domain/usage');
 const { readImage } = require('../services/storage');
-const { accountBalances, accountStatement, creditStatuses, budgetProgress, analyze } = require('../domain/finance');
+const { accountBalances, accountStatement, creditStatuses, loanStatus, budgetProgress, analyze } = require('../domain/finance');
 const { loadRates } = require('../services/rates');
 const { CURRENCIES } = require('../domain/money');
 const { isMonth, isDate, today, addMonths, lastMonths } = require('../domain/dates');
@@ -22,9 +22,10 @@ const { importExistingReceipts } = require('../services/receipts');
 const { processReceiptImage } = require('../services/receiptImage');
 const { loadOverview, reviewItems } = require('../services/overview');
 const { loadGoals } = require('../services/goals');
-const { settleShared } = require('../services/shared');
+const { settleShared, openShared } = require('../services/shared');
+const { createLoan, payLoan } = require('../services/loans');
 const { previewStatement, importStatement } = require('../services/statements');
-const { loadCards, loadCashflow, loadNetWorth, openShared, runNotices } = require('../services/insights');
+const { loadCards, loadCashflow, loadNetWorth, runNotices } = require('../services/insights');
 const { merchantTotals, categoryByMonth } = require('../domain/insights');
 const { receiptInsights } = require('../domain/receiptInsights');
 const { receiptDetail } = require('../domain/receiptDetail');
@@ -100,11 +101,12 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
         const credits = creditStatuses(accounts, balances, shared ? await loadRates(today(timezone)) : undefined);
         res.json(accounts.map((a) => {
             const balance = balances.get(String(a._id));
-            return { ...a, balance, credit: credits.get(String(a._id)) || null };
+            return { ...a, balance, credit: credits.get(String(a._id)) || null, loanStatus: loanStatus(a, balance, transactions, today(timezone)) };
         }));
     });
     api.post('/accounts', async (req, res) => {
         const data = pick(req.body, accountFields);
+        check(data.kind !== 'loan', 'Los préstamos se crean con «Nuevo préstamo»');
         checkAmounts(data, data.kind);
         await checkSharedLimit(data, data);
         res.status(201).json(await Account.create(data));
@@ -120,6 +122,12 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
         if ('name' in data) check(typeof data.name === 'string' && data.name.trim(), 'Escribe un nombre para la cuenta');
         found(res, await Account.findByIdAndUpdate(req.params.id, data, { returnDocument: 'after', runValidators: true }));
     });
+
+    // Préstamos: se crean como cuenta propia y se pagan con transferencias (más intereses como gasto o ingreso).
+    api.post('/loans', async (req, res) => res.status(201).json(await createLoan(req.body)));
+    api.post('/loans/:id/payments', async (req, res) => res.status(201).json(await payLoan(req.params.id, {
+        amount: req.body?.amount, interest: req.body?.interest ?? 0, date: req.body?.date || today(timezone), accountId: req.body?.accountId || null,
+    })));
 
     // Registra la diferencia entre el saldo calculado y el saldo real.
     api.post('/accounts/:id/adjust', async (req, res) => {
@@ -176,7 +184,7 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
             const words = q.split(/\s+/).slice(0, 5).map((word) => {
                 const text = new RegExp(word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
                 const cents = /^\d+([.,]\d{1,2})?$/.test(word) ? Math.round(Number(word.replace(',', '.')) * 100) : null;
-                return { $or: [{ merchant: text }, { note: text }, { 'shared.with': text }, ...(cents ? [{ amount: cents }] : [])] };
+                return { $or: [{ merchant: text }, { note: text }, { 'shares.with': text }, ...(cents ? [{ amount: cents }] : [])] };
             });
             return res.json(await Transaction.find({ $and: words }).sort({ date: -1, createdAt: -1 }).limit(300).lean());
         }
@@ -214,8 +222,8 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
         const deleted = await Transaction.findByIdAndDelete(req.params.id);
         // Si se borra el ingreso de una devolución, el gasto vuelve a quedar pendiente de cobro.
         if (deleted?.sharedOf) {
-            await Transaction.updateOne({ _id: deleted.sharedOf, 'shared.settlementId': deleted._id },
-                { 'shared.settledAt': null, 'shared.settlementId': null });
+            await Transaction.updateOne({ _id: deleted.sharedOf, 'shares.settlementId': deleted._id },
+                { 'shares.$.settledAt': null, 'shares.$.settlementId': null });
         }
         found(res, deleted);
     });
@@ -233,7 +241,9 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
         check(isDate(date), 'Fecha no válida');
         const amount = req.body?.amount ?? null;
         check(amount === null || (Number.isSafeInteger(amount) && amount > 0), 'Monto no válido');
-        const result = await settleShared(req.params.id, { date, accountId: req.body?.accountId || null, amount });
+        const person = req.body?.person ?? 0;
+        check(Number.isInteger(person) && person >= 0, 'Persona no válida');
+        const result = await settleShared(req.params.id, { date, accountId: req.body?.accountId || null, amount, person });
         return result ? res.status(201).json(result) : found(res, null);
     });
 

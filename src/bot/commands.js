@@ -50,11 +50,11 @@ async function balance(ctx) {
         }
         return `${amount < 0 ? '🔻' : '•'} ${a.name}: ${formatMoney(amount, a.currency)}`;
     });
-    // Las tarjetas de crédito no suman: su saldo es deuda.
-    const own = accounts.filter((a) => a.kind !== 'card');
+    // Las tarjetas de crédito y los préstamos no suman: su saldo es deuda (o dinero que te deben).
+    const own = accounts.filter((a) => !['card', 'loan'].includes(a.kind));
     const totals = currenciesOf(own).map((c) => `${c}: ${formatMoney(sum(own.filter((a) => a.currency === c)
         .map((a) => ({ amount: balances.get(String(a._id)) })), 'amount'), c)}`);
-    return ctx.reply(`💰 Saldos\n${lines.join('\n')}${totals.length ? `\n\nTotal sin tarjetas de crédito\n${totals.join('\n')}` : ''}`);
+    return ctx.reply(`💰 Saldos\n${lines.join('\n')}${totals.length ? `\n\nTotal sin tarjetas ni préstamos\n${totals.join('\n')}` : ''}`);
 }
 
 function payday(view, date) {
@@ -228,9 +228,9 @@ async function cards(ctx) {
 async function owed(ctx) {
     const list = await openShared();
     if (!list.length) return ctx.reply('Nadie te debe nada. Para compartir un gasto usa el botón 👥 Compartir debajo del gasto.');
-    const rows = list.map((t, i) => `${i + 1}. ${t.shared.with}: ${formatMoney(t.shared.amount, t.currency)} · ${dayMonth(t.date)} ${t.merchant || t.note || ''}`.trim());
+    const rows = list.map((t, i) => `${i + 1}. ${t.with}: ${formatMoney(t.owed, t.currency)} · ${dayMonth(t.date)} ${t.merchant || t.note || ''}`.trim());
     return ctx.reply(`👥 Te deben\n${rows.join('\n')}\n\nToca cuando te paguen:`,
-        grid(list.slice(0, 20).map((t, i) => button(`${i + 1}. Me pagó ${t.shared.with}`, 'own', t._id))));
+        grid(list.slice(0, 20).map((t, i) => button(`${i + 1}. Me pagó ${t.with}`, 'own', t._id, t.person))));
 }
 
 function registerCommands(bot, wrap) {

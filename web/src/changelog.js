@@ -3,6 +3,22 @@
 // Las pruebas fallan si no coinciden. Usa 2.x.0 para funciones nuevas y 2.x.y para arreglos.
 export const CHANGELOG = [
   {
+    version: '2.14.0',
+    date: '2026-12-14',
+    items: [
+      'Préstamos: en Cuentas, «Nuevo préstamo» registra lo que te prestaron o lo que prestaste, con cuotas y día de pago opcionales. Verás cuánto falta y la próxima cuota.',
+      'Cada pago de un préstamo baja la deuda sin contar como gasto; solo los intereses van como gasto (o como ingreso, si tú prestaste). No afecta tus presupuestos.',
+    ],
+  },
+  {
+    version: '2.13.0',
+    date: '2026-12-14',
+    items: [
+      'Un gasto se puede dividir entre varias personas: se reparte en partes iguales contigo y puedes cambiar cuánto debe cada una. Cada persona te devuelve por separado desde Revisión o con /deben.',
+      'En Telegram, al compartir un gasto puedes escribir varias personas: «Ana, Luis» (partes iguales) o «Ana 25, Luis 30».',
+    ],
+  },
+  {
     version: '2.12.3',
     date: '2026-12-13',
     items: [

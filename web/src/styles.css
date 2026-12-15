@@ -141,6 +141,9 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .split legend { padding: 0 0.35rem; font-size: 0.8rem; font-weight: 800; color: var(--link); }
 .split-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 12rem) 2.25rem 2.25rem; gap: 0.4rem; align-items: center; }
 .split-row button.link { min-height: 2.5rem; }
+.shares-editor { display: grid; gap: 0.5rem; margin-top: 0.5rem; }
+.share-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 12rem) 2.25rem; gap: 0.4rem; align-items: center; }
+.share-actions { display: flex; flex-wrap: wrap; gap: 1rem; }
 .split-status { margin: 0; font-weight: 700; color: var(--danger-text); }
 .split-status.ok { color: var(--success-text); }
 .split-list { display: flex; flex-direction: column; gap: 0.1rem; }
@@ -644,3 +647,5 @@ button.app-version:hover, .sidebar nav button.app-version:hover { background: tr
   /* En celular la versión va en el menú «Más», no en la barra inferior. */
   .sidebar nav button.app-version { display: none; }
 }
+.page-actions { display: flex; justify-content: flex-end; margin-bottom: 0.75rem; }
+.account.danger { --tone: var(--danger); --tone-text: var(--danger-text); }
