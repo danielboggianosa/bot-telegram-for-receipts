@@ -22,9 +22,9 @@ const { importExistingReceipts } = require('../services/receipts');
 const { processReceiptImage } = require('../services/receiptImage');
 const { loadOverview, reviewItems } = require('../services/overview');
 const { loadGoals } = require('../services/goals');
-const { settleShared } = require('../services/shared');
+const { settleShared, openShared } = require('../services/shared');
 const { previewStatement, importStatement } = require('../services/statements');
-const { loadCards, loadCashflow, loadNetWorth, openShared, runNotices } = require('../services/insights');
+const { loadCards, loadCashflow, loadNetWorth, runNotices } = require('../services/insights');
 const { merchantTotals, categoryByMonth } = require('../domain/insights');
 const { receiptInsights } = require('../domain/receiptInsights');
 const { receiptDetail } = require('../domain/receiptDetail');
@@ -176,7 +176,7 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
             const words = q.split(/\s+/).slice(0, 5).map((word) => {
                 const text = new RegExp(word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
                 const cents = /^\d+([.,]\d{1,2})?$/.test(word) ? Math.round(Number(word.replace(',', '.')) * 100) : null;
-                return { $or: [{ merchant: text }, { note: text }, { 'shared.with': text }, ...(cents ? [{ amount: cents }] : [])] };
+                return { $or: [{ merchant: text }, { note: text }, { 'shares.with': text }, ...(cents ? [{ amount: cents }] : [])] };
             });
             return res.json(await Transaction.find({ $and: words }).sort({ date: -1, createdAt: -1 }).limit(300).lean());
         }
@@ -214,8 +214,8 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
         const deleted = await Transaction.findByIdAndDelete(req.params.id);
         // Si se borra el ingreso de una devolución, el gasto vuelve a quedar pendiente de cobro.
         if (deleted?.sharedOf) {
-            await Transaction.updateOne({ _id: deleted.sharedOf, 'shared.settlementId': deleted._id },
-                { 'shared.settledAt': null, 'shared.settlementId': null });
+            await Transaction.updateOne({ _id: deleted.sharedOf, 'shares.settlementId': deleted._id },
+                { 'shares.$.settledAt': null, 'shares.$.settlementId': null });
         }
         found(res, deleted);
     });
@@ -233,7 +233,9 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
         check(isDate(date), 'Fecha no válida');
         const amount = req.body?.amount ?? null;
         check(amount === null || (Number.isSafeInteger(amount) && amount > 0), 'Monto no válido');
-        const result = await settleShared(req.params.id, { date, accountId: req.body?.accountId || null, amount });
+        const person = req.body?.person ?? 0;
+        check(Number.isInteger(person) && person >= 0, 'Persona no válida');
+        const result = await settleShared(req.params.id, { date, accountId: req.body?.accountId || null, amount, person });
         return result ? res.status(201).json(result) : found(res, null);
     });
 

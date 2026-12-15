@@ -1,4 +1,5 @@
 const { Account, Category, Transaction, Budget, Recurring } = require('../models');
+const { owedTotal } = require('../domain/share');
 const { validateTransaction, check } = require('../domain/validation');
 const { addMonths } = require('../domain/dates');
 const { budgetProgress, periodProgress } = require('../domain/finance');
@@ -7,7 +8,7 @@ const { loadViews } = require('./periods');
 const { learnRule } = require('./rules');
 
 const FIELDS = ['type', 'status', 'date', 'amount', 'currency', 'accountId', 'toAccountId', 'toAmount',
-    'categoryId', 'splits', 'merchant', 'note', 'recurringId', 'shared', 'historical'];
+    'categoryId', 'splits', 'merchant', 'note', 'recurringId', 'shares', 'historical'];
 
 async function validate(data) {
     const accounts = await Account.find().lean();
@@ -16,11 +17,16 @@ async function validate(data) {
         check(await Recurring.exists({ _id: String(data.recurringId), currency: data.currency }),
             'El recurrente no existe o usa otra moneda');
     }
-    if (data.shared) {
+    if (data.shares?.length) {
         check(data.type === 'expense', 'Solo un gasto se puede compartir');
-        check(typeof data.shared.with === 'string' && data.shared.with.trim(), 'Indica con quién lo compartes');
-        check(Number.isSafeInteger(data.shared.amount) && data.shared.amount > 0 && data.shared.amount <= data.amount,
-            'Lo que te deben debe ser mayor que cero y no superar el gasto');
+        check(data.shares.length <= 20, 'Comparte el gasto con 20 personas como máximo');
+        for (const share of data.shares) {
+            check(typeof share.with === 'string' && share.with.trim(), 'Indica con quién lo compartes');
+            check(Number.isSafeInteger(share.amount) && share.amount > 0, `Lo que te debe ${share.with} debe ser mayor que cero`);
+        }
+        const names = data.shares.map((s) => s.with.trim().toLowerCase());
+        check(new Set(names).size === names.length, 'Hay una persona repetida en el gasto compartido');
+        check(owedTotal(data) <= data.amount, 'Entre todos no pueden deberte más que el gasto');
     }
     const kind = data.type;
     const ids = data.splits?.length ? data.splits.map((s) => s.categoryId) : [data.categoryId].filter(Boolean);
@@ -31,7 +37,7 @@ async function validate(data) {
 
 // Solo gastos e ingresos llevan categoría o división; solo las transferencias llevan destino.
 function clean(input) {
-    const data = input.type === 'expense' ? input : { ...input, recurringId: null, shared: null };
+    const data = input.type === 'expense' ? input : { ...input, recurringId: null, shares: [] };
     const uncategorized = { categoryId: null, splits: [] };
     if (data.type === 'transfer') return { ...data, ...uncategorized };
     const base = { ...data, toAccountId: null, toAmount: null };
@@ -72,6 +78,14 @@ async function persist(data, makeRecurring, save) {
     }
 }
 
+function keepSettled(current, next) {
+    const settled = current.filter((s) => s.settledAt);
+    const names = new Set(settled.map((s) => s.with.trim().toLowerCase()));
+    const open = next.filter((s) => !s.settledAt && !names.has(String(s.with || '').trim().toLowerCase()))
+        .map((s) => ({ with: String(s.with || '').trim(), amount: s.amount, settledAt: null, settlementId: null }));
+    return [...settled, ...open];
+}
+
 async function createTransaction({ makeRecurring, ...input }) {
     return persist({ status: 'confirmed', ...input }, makeRecurring, (data) => Transaction.create(data));
 }
@@ -80,6 +94,8 @@ async function updateTransaction(id, changes) {
     const current = await Transaction.findById(id);
     if (!current) return null;
     const allowed = Object.fromEntries(Object.entries(changes).filter(([k]) => FIELDS.includes(k)));
+    // Lo que ya te devolvieron no se edita: queda igual aunque el cambio no lo incluya.
+    if (allowed.shares) allowed.shares = keepSettled(current.toObject().shares || [], allowed.shares);
     const saved = await persist({ ...current.toObject(), ...allowed }, changes.makeRecurring === true, (data) => {
         current.set(data);
         return current.save();

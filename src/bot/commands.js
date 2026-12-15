@@ -228,9 +228,9 @@ async function cards(ctx) {
 async function owed(ctx) {
     const list = await openShared();
     if (!list.length) return ctx.reply('Nadie te debe nada. Para compartir un gasto usa el botón 👥 Compartir debajo del gasto.');
-    const rows = list.map((t, i) => `${i + 1}. ${t.shared.with}: ${formatMoney(t.shared.amount, t.currency)} · ${dayMonth(t.date)} ${t.merchant || t.note || ''}`.trim());
+    const rows = list.map((t, i) => `${i + 1}. ${t.with}: ${formatMoney(t.owed, t.currency)} · ${dayMonth(t.date)} ${t.merchant || t.note || ''}`.trim());
     return ctx.reply(`👥 Te deben\n${rows.join('\n')}\n\nToca cuando te paguen:`,
-        grid(list.slice(0, 20).map((t, i) => button(`${i + 1}. Me pagó ${t.shared.with}`, 'own', t._id))));
+        grid(list.slice(0, 20).map((t, i) => button(`${i + 1}. Me pagó ${t.with}`, 'own', t._id, t.person))));
 }
 
 function registerCommands(bot, wrap) {

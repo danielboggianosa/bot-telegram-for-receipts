@@ -39,3 +39,14 @@ test('inicio: lo gastado usa tu parte', () => {
     });
     assert.equal(result.spent, 6000);
 });
+
+test('gasto compartido con varias personas: cuenta solo tu parte', () => {
+    const { ownShare, sharesOf, owedTotal, equalShare } = require('../src/domain/share');
+    const dinner = { type: 'expense', status: 'confirmed', amount: 12000, currency: 'PEN',
+        shares: [{ with: 'Ana', amount: 4000, settledAt: null }, { with: 'Luis', amount: 4000, settledAt: '2026-12-10' }] };
+    assert.equal(owedTotal(dinner), 8000);
+    assert.equal(ownShare(dinner).amount, 4000);
+    // El formato antiguo (una persona en `shared`) se sigue leyendo.
+    assert.deepEqual(sharesOf({ shared: { with: 'Ana', amount: 10 } }).map((s) => s.with), ['Ana']);
+    assert.equal(equalShare(10000, 2), 3333);
+});

@@ -44,15 +44,15 @@ const transactionSchema = new Schema({
     note: { type: String, default: '', maxlength: 500 },
     receiptId: { type: String },
     recurringId: ref('Recurring'),
-    // Gasto compartido: cuánto me debe otra persona y cuándo lo devolvió (con el ingreso que lo registró).
-    shared: {
-        type: new Schema({
+    // Gasto compartido: cuánto me debe cada persona y cuándo lo devolvió (con el ingreso que lo registró).
+    shares: {
+        type: [new Schema({
             with: { type: String, required: true, trim: true, maxlength: 60 },
             amount: { type: Number, required: true, min: 1 },
             settledAt: { type: String, default: null },
             settlementId: ref('Transaction'),
-        }, { _id: false }),
-        default: null,
+        }, { _id: false })],
+        default: [],
     },
     // Fila del estado de cuenta del banco de la que salió este movimiento, para no importarla dos veces.
     importKey: { type: String, default: undefined },
@@ -225,7 +225,14 @@ const DEFAULT_CATEGORIES = {
 };
 
 // Pasa a fechas los presupuestos guardados con meses y actualiza los índices antiguos.
+// Antes un gasto se compartía con una sola persona (`shared`); ahora con varias (`shares`).
+async function migrateShares() {
+    await Transaction.collection.updateMany({ shared: { $type: 'object' } }, [{ $set: { shares: ['$shared'] } }, { $unset: 'shared' }]);
+    await Transaction.collection.updateMany({ shared: null }, { $unset: { shared: '' } });
+}
+
 async function migrate() {
+    await migrateShares();
     const old = await Budget.collection.find({ $or: [{ startMonth: { $exists: true } }, { endMonth: { $exists: true } }] }).toArray();
     // El índice anterior podría impedir la conversión: se quita antes.
     if (old.length) await Budget.collection.dropIndexes();
@@ -239,4 +246,4 @@ async function seedCategories() {
         .flatMap(([kind, names]) => names.map((name) => ({ name, kind }))));
 }
 
-module.exports = { MerchantRule, Notice, Goal, BotState, Lock, AuthFailure, TelegramUpdate, migrate, PayPeriod, Recurring, DEFAULT_CATEGORIES, Account, Category, Transaction, Budget, Receipt, AiUsage, ExchangeRate, seedCategories };
+module.exports = { MerchantRule, Notice, Goal, BotState, Lock, AuthFailure, TelegramUpdate, migrate, migrateShares, PayPeriod, Recurring, DEFAULT_CATEGORIES, Account, Category, Transaction, Budget, Receipt, AiUsage, ExchangeRate, seedCategories };

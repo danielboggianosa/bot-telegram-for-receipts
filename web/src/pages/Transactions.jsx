@@ -5,6 +5,7 @@ import AmountInput from '../AmountInput';
 import { amountToCents } from '../amount';
 import ReceiptViewer, { ReceiptDetail } from './ReceiptViewer';
 import SplitEditor, { hasEmptyRows, splitRow, unassigned } from './SplitEditor';
+import SharesEditor, { shareRow, sharesOf, splitEqually, toShares } from './SharesEditor';
 import { CategoryCell, Field, Icon, Modal, NewButton, RowAction, Status, formValues, useAction } from '../ui';
 
 const TYPES = { expense: 'Gasto', income: 'Ingreso', transfer: 'Transferencia' };
@@ -30,10 +31,9 @@ function Editor({ initial, accounts, categories, recurring, onSave, onCancel }) 
     : null));
   const total = Math.max(0, amountToCents(amount) || 0);
   const [received, setReceived] = useState(initial?.toAmount ? String(initial.toAmount / 100) : '');
-  const settled = Boolean(initial?.shared?.settledAt);
-  const [sharing, setSharing] = useState(Boolean(initial?.shared));
-  const [shareWith, setShareWith] = useState(initial?.shared?.with || '');
-  const [owed, setOwed] = useState(initial?.shared ? (initial.shared.amount / 100).toFixed(2) : '');
+  const [shares, setShares] = useState(() => sharesOf(initial).map(shareRow));
+  const sharing = shares.length > 0;
+  const startSharing = (on) => setShares(on ? splitEqually([shareRow()], total) : shares.filter((r) => r.settledAt));
   const split = type !== 'transfer' && rows;
   const plans = recurring.filter((p) => p.currency === (accounts.find((a) => a._id === accountId)?.currency || currency));
   const sameName = plans.filter((p) => !p.endMonth && p.name.trim().toLowerCase() === merchant.trim().toLowerCase());
@@ -78,8 +78,8 @@ function Editor({ initial, accounts, categories, recurring, onSave, onCancel }) 
       splits: split ? rows.map((r) => ({ categoryId: r.categoryId, amount: amountToCents(r.amount) })) : [],
       merchant,
       note: values.note || '',
-      // Un gasto ya devuelto conserva su registro tal cual.
-      ...(!settled && { shared: type === 'expense' && sharing ? { with: shareWith, amount: amountToCents(owed) || Math.round(total / 2), settledAt: null, settlementId: null } : null }),
+      // Lo ya devuelto se conserva tal cual (el servidor tampoco deja cambiarlo).
+      shares: type === 'expense' ? toShares(shares) : [],
     });
   };
 
@@ -132,18 +132,11 @@ function Editor({ initial, accounts, categories, recurring, onSave, onCancel }) 
       )}
       {type === 'expense' && (
         <div className="wide recurrence">
-          {settled ? <p className="muted"><Icon name="user-group" /> {initial.shared.with} te devolvió {money(initial.shared.amount, effective)} el {initial.shared.settledAt}.</p> : <>
-            <label className="check">
-              <input type="checkbox" checked={sharing} onChange={(e) => setSharing(e.target.checked)} />
-              <span><b>Gasto compartido</b> (alguien te debe una parte)</span>
-            </label>
-            {sharing && <div className="grid">
-              <Field label="¿Quién te debe?"><input required maxLength="60" value={shareWith} onChange={(e) => setShareWith(e.target.value)} /></Field>
-              <div className="field"><span>¿Cuánto?</span><AmountInput label="Cuánto te debe" value={owed} onChange={setOwed} currency={effective}
-                placeholder={total ? `Mitad: ${(total / 200).toFixed(2)}` : 'Ej. 25'} required={false} /></div>
-            </div>}
-            {sharing && <p className="muted">En presupuestos y gráficos cuenta solo tu parte; el saldo de la cuenta baja por el total.</p>}
-          </>}
+          <label className="check">
+            <input type="checkbox" checked={sharing} disabled={shares.some((r) => r.settledAt)} onChange={(e) => startSharing(e.target.checked)} />
+            <span><b>Gasto compartido</b> (una o más personas te deben una parte)</span>
+          </label>
+          {sharing && <SharesEditor rows={shares} onChange={setShares} total={total} currency={effective} />}
         </div>
       )}
       {type !== 'transfer' && (split ? (
@@ -270,7 +263,7 @@ export default function Transactions({ month }) {
           <td className="c-date">{t.date}</td>
           <td className="c-type"><span className={`badge ${t.type}`}>{LABELS[t.type]}</span></td>
           <td className="c-merchant">{t.merchant || '—'}</td>
-          <td className="c-detail">{t.note || (t.merchant ? '' : '—')}{t.historical && <span className="badge historical" title="No cuenta en saldos ni presupuestos"><Icon name="clock-rotate-left" /> Histórico</span>}{t.recurringId && <span className="badge recurring"><Icon name="rotate" /> Recurrente</span>}{t.shared && <span className={`badge shared ${t.shared.settledAt ? 'settled' : ''}`}><Icon name="user-group" /> {t.shared.with} {t.shared.settledAt ? 'pagó' : 'debe'} {money(t.shared.amount, t.currency)}</span>}</td>
+          <td className="c-detail">{t.note || (t.merchant ? '' : '—')}{t.historical && <span className="badge historical" title="No cuenta en saldos ni presupuestos"><Icon name="clock-rotate-left" /> Histórico</span>}{t.recurringId && <span className="badge recurring"><Icon name="rotate" /> Recurrente</span>}{sharesOf(t).map((s) => <span key={s.with} className={`badge shared ${s.settledAt ? 'settled' : ''}`}><Icon name="user-group" /> {s.with} {s.settledAt ? 'pagó' : 'debe'} {money(s.amount, t.currency)}</span>)}</td>
           <td className="c-category"><CategoryCell transaction={t} names={categoryNames} /></td>
           <td className="c-account">{accountNames.get(t.accountId)?.name || '—'}{t.toAccountId && ` → ${accountNames.get(t.toAccountId)?.name}`}</td>
           <td className={`num c-amount ${t.type === 'income' ? 'in' : ''}`}>{amountText(t)}</td>

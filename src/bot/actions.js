@@ -10,6 +10,7 @@ const { button, grid, editMenu, lookups, describe, budgetAlert } = require('./vi
 const { showRegistered, askAccount, askCategory, allCategoryButtons, expenseCategories, accountsFor, isOthers } = require('./flows');
 const { registerPayment } = require('./commands');
 const { settleShared } = require('../services/shared');
+const { sharesOf, equalShare } = require('../domain/share');
 
 const ID = '(\\w{24})';
 const STATE_MINUTES = 15;
@@ -82,8 +83,8 @@ async function handleReply(ctx, text) {
         return true;
     }
     if (state.action === 'share') {
-        const shared = shareFromText(transaction, text);
-        const updated = await updateTransaction(transaction.id, { shared });
+        const shares = sharesFromText(transaction, text);
+        const updated = await updateTransaction(transaction.id, { shares });
         await clearState(ctx.chat.id);
         await ctx.reply(`👥 Anotado.\n${describe(updated, await lookups())}\n\nCuando te pague usa /deben.`, editMenu(updated.id));
         return true;
@@ -92,17 +93,25 @@ async function handleReply(ctx, text) {
     return false;
 }
 
-// «Ana 25», «Ana mitad» o solo «Ana» (la mitad).
-function shareFromText(transaction, text) {
-    const half = Math.round(transaction.amount / 2);
-    const parsed = parseText(text.replace(/\bmitad\b/i, ''), { today: today(config.timezone) });
-    const name = parsed.description.replace(/\s+/g, ' ').trim().slice(0, 60);
-    if (!name) throw new ValidationError('Escribe el nombre de la persona, por ejemplo «Ana 25» o «Ana mitad».');
-    const amount = parsed.amount || half;
-    if (amount > transaction.amount) {
-        throw new ValidationError(`No puede deberte más que el gasto (${formatMoney(transaction.amount, transaction.currency)}).`);
+// «Ana 25», «Ana mitad», «Ana» (la mitad) o varias personas: «Ana, Luis» (partes iguales contigo) o «Ana 25, Luis 30».
+function sharesFromText(transaction, text) {
+    const parts = text.split(/[,;\n]| y /i).map((p) => p.trim()).filter(Boolean);
+    const people = parts.map((part) => {
+        const half = /\bmitad\b/i.test(part);
+        const parsed = parseText(part.replace(/\bmitad\b/i, ''), { today: today(config.timezone) });
+        const name = parsed.description.replace(/\s+/g, ' ').trim().slice(0, 60);
+        if (!name) throw new ValidationError('Escribe el nombre de cada persona, por ejemplo «Ana 25», «Ana mitad» o «Ana, Luis».');
+        return { with: name, amount: half ? Math.round(transaction.amount / 2) : parsed.amount || null };
+    });
+    // Quienes no tienen monto se reparten en partes iguales lo que queda, contigo incluido.
+    const fixed = people.reduce((total, p) => total + (p.amount || 0), 0);
+    const open = people.filter((p) => !p.amount);
+    const each = equalShare(Math.max(0, transaction.amount - fixed), open.length);
+    const shares = people.map((p) => ({ with: p.with, amount: p.amount || each, settledAt: null, settlementId: null }));
+    if (shares.reduce((total, s) => total + s.amount, 0) > transaction.amount) {
+        throw new ValidationError(`Entre todos no pueden deberte más que el gasto (${formatMoney(transaction.amount, transaction.currency)}).`);
     }
-    return { with: name, amount, settledAt: null, settlementId: null };
+    return shares;
 }
 
 function registerActions(bot, wrap) {
@@ -177,22 +186,24 @@ function registerActions(bot, wrap) {
         const transaction = await existing(id);
         if (transaction.type !== 'expense') throw new ValidationError('Solo un gasto se puede compartir.');
         await expectReply(ctx.chat.id, 'share', id);
-        await ctx.reply(`¿Con quién lo compartiste y cuánto te debe? Ej.: «Ana 25» o «Ana mitad» `
-            + `(${formatMoney(Math.round(transaction.amount / 2), transaction.currency)}).\n(/cancelar para no cambiarlo)`);
+        await ctx.reply(`¿Con quién lo compartiste y cuánto te debe cada uno? Ej.: «Ana 25», «Ana mitad» `
+            + `(${formatMoney(Math.round(transaction.amount / 2), transaction.currency)}) o «Ana, Luis» para partes iguales contigo.\n(/cancelar para no cambiarlo)`);
     });
 
     // Te devolvieron un gasto compartido: elige la cuenta donde entró el dinero.
-    action(new RegExp(`^own:${ID}$`), async (ctx, id) => {
+    // Los botones antiguos no traen la persona: es la primera.
+    action(new RegExp(`^own:${ID}(?::(\\d+))?$`), async (ctx, id, person = '0') => {
         const transaction = await existing(id);
-        if (!transaction.shared || transaction.shared.settledAt) throw new ValidationError('Ese gasto ya está saldado.');
+        const share = sharesOf(transaction)[Number(person)];
+        if (!share || share.settledAt) throw new ValidationError('Esa parte ya está saldada.');
         const accounts = await accountsFor(transaction.currency);
-        await ctx.reply(`¿A qué cuenta entró lo que te devolvió ${transaction.shared.with}?`,
-            grid([...accounts.map((a) => button(a.name, 'owa', id, a._id)), button('Efectivo / sin cuenta', 'owa', id, '0'.repeat(24))]));
+        await ctx.reply(`¿A qué cuenta entró lo que te devolvió ${share.with}?`,
+            grid([...accounts.map((a) => button(a.name, 'owa', id, person, a._id)), button('Efectivo / sin cuenta', 'owa', id, person, '0'.repeat(24))]));
     });
-    action(new RegExp(`^owa:${ID}:${ID}$`), async (ctx, id, accountId) => {
-        const result = await settleShared(id, { date: today(config.timezone), accountId: /^0+$/.test(accountId) ? null : accountId });
+    action(new RegExp(`^owa:${ID}:(?:(\\d+):)?${ID}$`), async (ctx, id, person = '0', accountId) => {
+        const result = await settleShared(id, { date: today(config.timezone), accountId: /^0+$/.test(accountId) ? null : accountId, person: Number(person) });
         if (!result) throw new ValidationError('Este movimiento ya no existe.');
-        await settle(ctx, `✅ ${result.expense.shared.with} te devolvió ${formatMoney(result.income.amount, result.income.currency)}. Lo registré como ingreso.`);
+        await settle(ctx, `✅ ${result.share.with} te devolvió ${formatMoney(result.income.amount, result.income.currency)}. Lo registré como ingreso.`);
     });
 
     action(new RegExp(`^del:${ID}$`), async (ctx, id) => {
@@ -274,4 +285,4 @@ function registerActions(bot, wrap) {
     });
 }
 
-module.exports = { registerActions, handleReply, clearState, splitFromText, shareFromText };
+module.exports = { registerActions, handleReply, clearState, splitFromText, sharesFromText };

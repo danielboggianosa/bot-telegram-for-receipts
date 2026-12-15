@@ -3,6 +3,14 @@
 // Las pruebas fallan si no coinciden. Usa 2.x.0 para funciones nuevas y 2.x.y para arreglos.
 export const CHANGELOG = [
   {
+    version: '2.13.0',
+    date: '2026-12-14',
+    items: [
+      'Un gasto se puede dividir entre varias personas: se reparte en partes iguales contigo y puedes cambiar cuánto debe cada una. Cada persona te devuelve por separado desde Revisión o con /deben.',
+      'En Telegram, al compartir un gasto puedes escribir varias personas: «Ana, Luis» (partes iguales) o «Ana 25, Luis 30».',
+    ],
+  },
+  {
     version: '2.12.3',
     date: '2026-12-13',
     items: [

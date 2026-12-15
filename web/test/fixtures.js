@@ -85,7 +85,11 @@ export const routes = {
   '/usage': () => ({ ...usageReport([], ym), entries: [], unmeasured: 0 }),
   '/export/summary': () => ({ accounts: 2, transactions: 3, categories: 5, budgets: 1, receipts: 1, images: 0, cloud: false }),
   '/transactions': (q) => (q.get('status') === 'pending' ? [] : transactions),
-  '/review': () => ({ since: d(1), pending: [], noAccount: [], uncategorized: [], shared: [] }),
+  '/review': () => ({
+    since: d(1), pending: [], noAccount: [], uncategorized: [],
+    // Una cena de S/ 120 entre tres: Ana y Luis deben S/ 40 cada uno.
+    shared: ['Ana', 'Luis'].map((name, person) => ({ _id: 't7', person, with: name, owed: 4000, currency: 'PEN', date: d(1), amount: 12000, merchant: 'Cena', note: '', receiptId: null, people: 2 })),
+  }),
   '/recurring': () => ({ plans, ...recurringReport(plans, transactions, ym) }),
   '/overview': () => ({
     today, period: null, month: ym, calendar, review: { pending: 0, noAccount: 0, uncategorized: 0 },
