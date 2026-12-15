@@ -46,7 +46,7 @@ function PaydayForm({ current, accounts, onSave, onCancel }) {
       <div className="field"><span>Sueldo recibido (opcional)</span><AmountInput label="Sueldo recibido" value={amount} onChange={setAmount} currency={currency} required={false} /></div>
       <Field label="Cuenta donde cayó"><select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
         <option value="">Sin cuenta</option>
-        {accounts.filter((a) => !a.archived && a.kind !== 'card').map((a) => <option key={a._id} value={a._id}>{a.name} ({a.currency})</option>)}
+        {accounts.filter((a) => !a.archived && !['card', 'loan'].includes(a.kind)).map((a) => <option key={a._id} value={a._id}>{a.name} ({a.currency})</option>)}
       </select></Field>
       <p className="muted wide">Si escribes el monto, se registra como ingreso en esa fecha. <b>Si ya lo anotaste en Movimientos, déjalo vacío.</b></p>
       <p className="muted wide">{current

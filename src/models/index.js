@@ -8,7 +8,20 @@ const currency = { type: String, enum: CURRENCIES, required: true };
 
 const Account = mongoose.model('Account', new Schema({
     name: { type: String, required: true, trim: true, maxlength: 60 },
-    kind: { type: String, enum: ['cash', 'bank', 'card', 'wallet'], required: true },
+    kind: { type: String, enum: ['cash', 'bank', 'card', 'wallet', 'loan'], required: true },
+    // Solo préstamos. «borrowed»: te prestaron (el saldo negativo es lo que debes); «lent»: prestaste (el positivo es lo que te deben).
+    loan: {
+        type: new Schema({
+            direction: { type: String, enum: ['borrowed', 'lent'], required: true },
+            with: { type: String, required: true, trim: true, maxlength: 60 },
+            principal: { type: Number, required: true, min: 1 },
+            startDate: { type: String, required: true },
+            installments: { type: Number, default: null, min: 1, max: 600 },
+            installmentAmount: { type: Number, default: null, min: 1 },
+            dueDay: { type: Number, default: null, min: 1, max: 31 },
+        }, { _id: false }),
+        default: null,
+    },
     currency,
     initialBalance: { type: Number, default: 0 },
     // Solo para tarjetas de crédito.
