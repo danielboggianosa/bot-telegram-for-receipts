@@ -11,7 +11,7 @@ const { loadViews } = require('../services/periods');
 const { recurringReport, periodRecurring } = require('../domain/recurring');
 const { usageReport } = require('../domain/usage');
 const { readImage } = require('../services/storage');
-const { accountBalances, accountStatement, creditStatuses, budgetProgress, analyze } = require('../domain/finance');
+const { accountBalances, accountStatement, creditStatuses, loanStatus, budgetProgress, analyze } = require('../domain/finance');
 const { loadRates } = require('../services/rates');
 const { CURRENCIES } = require('../domain/money');
 const { isMonth, isDate, today, addMonths, lastMonths } = require('../domain/dates');
@@ -23,6 +23,7 @@ const { processReceiptImage } = require('../services/receiptImage');
 const { loadOverview, reviewItems } = require('../services/overview');
 const { loadGoals } = require('../services/goals');
 const { settleShared, openShared } = require('../services/shared');
+const { createLoan, payLoan } = require('../services/loans');
 const { previewStatement, importStatement } = require('../services/statements');
 const { loadCards, loadCashflow, loadNetWorth, runNotices } = require('../services/insights');
 const { merchantTotals, categoryByMonth } = require('../domain/insights');
@@ -100,11 +101,12 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
         const credits = creditStatuses(accounts, balances, shared ? await loadRates(today(timezone)) : undefined);
         res.json(accounts.map((a) => {
             const balance = balances.get(String(a._id));
-            return { ...a, balance, credit: credits.get(String(a._id)) || null };
+            return { ...a, balance, credit: credits.get(String(a._id)) || null, loanStatus: loanStatus(a, balance, transactions, today(timezone)) };
         }));
     });
     api.post('/accounts', async (req, res) => {
         const data = pick(req.body, accountFields);
+        check(data.kind !== 'loan', 'Los préstamos se crean con «Nuevo préstamo»');
         checkAmounts(data, data.kind);
         await checkSharedLimit(data, data);
         res.status(201).json(await Account.create(data));
@@ -120,6 +122,12 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
         if ('name' in data) check(typeof data.name === 'string' && data.name.trim(), 'Escribe un nombre para la cuenta');
         found(res, await Account.findByIdAndUpdate(req.params.id, data, { returnDocument: 'after', runValidators: true }));
     });
+
+    // Préstamos: se crean como cuenta propia y se pagan con transferencias (más intereses como gasto o ingreso).
+    api.post('/loans', async (req, res) => res.status(201).json(await createLoan(req.body)));
+    api.post('/loans/:id/payments', async (req, res) => res.status(201).json(await payLoan(req.params.id, {
+        amount: req.body?.amount, interest: req.body?.interest ?? 0, date: req.body?.date || today(timezone), accountId: req.body?.accountId || null,
+    })));
 
     // Registra la diferencia entre el saldo calculado y el saldo real.
     api.post('/accounts/:id/adjust', async (req, res) => {

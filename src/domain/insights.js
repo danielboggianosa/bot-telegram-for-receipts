@@ -84,7 +84,7 @@ function netWorth(accounts, transactions, months, today) {
  * @param {object[]} outflows  [{name, date, amount, currency, accountId|null}]
  */
 function cashflow({ accounts, balances, outflows, currency, today, end }) {
-    const own = accounts.filter((a) => a.currency === currency && !a.archived && a.kind !== 'card');
+    const own = accounts.filter((a) => a.currency === currency && !a.archived && !['card', 'loan'].includes(a.kind));
     const coming = outflows.filter((o) => o.currency === currency && o.date <= end && o.amount > 0)
         .sort((a, b) => a.date.localeCompare(b.date));
     const rows = own.map((a) => {

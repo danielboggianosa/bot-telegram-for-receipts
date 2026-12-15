@@ -50,11 +50,11 @@ async function balance(ctx) {
         }
         return `${amount < 0 ? '🔻' : '•'} ${a.name}: ${formatMoney(amount, a.currency)}`;
     });
-    // Las tarjetas de crédito no suman: su saldo es deuda.
-    const own = accounts.filter((a) => a.kind !== 'card');
+    // Las tarjetas de crédito y los préstamos no suman: su saldo es deuda (o dinero que te deben).
+    const own = accounts.filter((a) => !['card', 'loan'].includes(a.kind));
     const totals = currenciesOf(own).map((c) => `${c}: ${formatMoney(sum(own.filter((a) => a.currency === c)
         .map((a) => ({ amount: balances.get(String(a._id)) })), 'amount'), c)}`);
-    return ctx.reply(`💰 Saldos\n${lines.join('\n')}${totals.length ? `\n\nTotal sin tarjetas de crédito\n${totals.join('\n')}` : ''}`);
+    return ctx.reply(`💰 Saldos\n${lines.join('\n')}${totals.length ? `\n\nTotal sin tarjetas ni préstamos\n${totals.join('\n')}` : ''}`);
 }
 
 function payday(view, date) {

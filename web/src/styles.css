@@ -647,3 +647,5 @@ button.app-version:hover, .sidebar nav button.app-version:hover { background: tr
   /* En celular la versión va en el menú «Más», no en la barra inferior. */
   .sidebar nav button.app-version { display: none; }
 }
+.page-actions { display: flex; justify-content: flex-end; margin-bottom: 0.75rem; }
+.account.danger { --tone: var(--danger); --tone-text: var(--danger-text); }

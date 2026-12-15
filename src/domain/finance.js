@@ -82,6 +82,40 @@ function creditStatuses(accounts, balances, rates = () => null) {
     return result;
 }
 
+/**
+ * Estado de un préstamo a partir del saldo de su cuenta. Lo que debes (o te deben) es el saldo, con el signo
+ * según quién prestó. Los pagos son las transferencias que bajan ese saldo después del desembolso.
+ */
+function loanStatus(account, balance, transactions = [], today = null) {
+    if (account.kind !== 'loan' || !account.loan) return null;
+    const { direction, principal, installments, installmentAmount, dueDay } = account.loan;
+    const id = String(account._id);
+    const pending = Math.max(0, direction === 'borrowed' ? -balance : balance);
+    // Un pago va hacia la cuenta del préstamo si debes, o sale de ella si te devuelven.
+    const payments = confirmed(live(transactions)).filter((t) => t.type === 'transfer'
+        && (direction === 'borrowed' ? key(t.toAccountId) === id : key(t.accountId) === id)
+        && t.note !== LOAN_START);
+    const paid = Math.max(0, principal - pending);
+    let nextDue = null;
+    if (dueDay && today && pending > 0) {
+        const month = today.slice(0, 7);
+        const thisMonth = dayOfMonth(month, dueDay);
+        nextDue = thisMonth >= today ? thisMonth : dayOfMonth(nextMonth(month), dueDay);
+    }
+    return {
+        direction, principal, pending, paid, payments: payments.length,
+        installments: installments || null, installmentAmount: installmentAmount || null,
+        installmentsLeft: installmentAmount ? Math.ceil(pending / installmentAmount) : null,
+        nextDue, settled: pending === 0,
+    };
+}
+
+const LOAN_START = 'Desembolso del préstamo';
+const nextMonth = (month) => {
+    const [y, m] = month.split('-').map(Number);
+    return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+};
+
 // Movimientos de una cuenta en un mes, con el saldo después de cada uno.
 function accountStatement(account, transactions, month) {
     const id = String(account._id);
@@ -297,4 +331,4 @@ function analyze(transactions, month, currency, windows = monthWindows(month)) {
     };
 }
 
-module.exports = { accountBalances, accountStatement, creditStatus, creditStatuses, budgetProgress, periodProgress, budgetLevel, analyze, dailySpending };
+module.exports = { LOAN_START, loanStatus, accountBalances, accountStatement, creditStatus, creditStatuses, budgetProgress, periodProgress, budgetLevel, analyze, dailySpending };
