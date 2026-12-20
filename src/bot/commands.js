@@ -78,10 +78,12 @@ async function period(ctx) {
         const projected = sum(own, 'limit');
         const spent = sum(own, 'spent');
         const outside = Math.max(0, sum(expenses.filter((t) => t.currency === currency), 'amount') - spent);
+        // Igual que en Inicio: lo gastado sin presupuesto también descuenta.
+        const available = projected - spent - outside;
         const rows = [`${currency}`];
         if (own.length) {
             rows.push(`Proyectado: ${formatMoney(projected, currency)}`, `Gastado: ${formatMoney(spent, currency)}`,
-                `${projected - spent < 0 ? '🚨 Excedido' : 'Disponible'}: ${formatMoney(Math.abs(projected - spent), currency)}`);
+                `${available < 0 ? '🚨 Excedido' : 'Disponible'}: ${formatMoney(Math.abs(available), currency)}`);
         }
         if (outside) rows.push(`Fuera de presupuesto: ${formatMoney(outside, currency)}`);
         return rows.join('\n');

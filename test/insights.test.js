@@ -88,3 +88,15 @@ test('recordatorios de hoy: recurrente de mañana, tarjeta a 3 días y cuenta en
     });
     assert.deepEqual(list.map((x) => x.key), ['rec:p:2026-12-04', 'card:c:2026-12-06:3', 'flow:b:2026-12-27']);
 });
+
+test('tarjeta: lo histórico no cambia lo que hay que pagar', () => {
+    const card = { _id: 'c', kind: 'card', currency: 'PEN', initialBalance: -10000, statementDay: 25, dueDay: 12 };
+    const list = [
+        tx({ accountId: 'c', amount: 7000, date: '2026-11-10', historical: true }),
+        tx({ accountId: 'c', amount: 5000, date: '2026-11-28' }),
+    ];
+    const s = cardStatement(card, list, '2026-12-20');
+    assert.equal(s.toPay, 10000);
+    // Lo pendiente más lo nuevo es exactamente la deuda de la cuenta.
+    assert.equal(s.toPay + s.nextStatement, 15000);
+});

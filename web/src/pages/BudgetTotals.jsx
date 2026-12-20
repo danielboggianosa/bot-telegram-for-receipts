@@ -7,8 +7,9 @@ export default function BudgetTotals({ currency, budgets, expense, label, income
   const sum = (field) => budgets.reduce((total, b) => total + b[field], 0);
   const limit = sum('limit');
   const spent = sum('spent');
-  const remaining = limit - spent;
-  const outside = mixed ? 0 : expense - spent;
+  const outside = mixed ? 0 : Math.max(0, expense - spent);
+  // Igual que en Inicio: lo gastado sin presupuesto también descuenta.
+  const remaining = limit - spent - outside;
   // Se redondea hacia abajo para no mostrar 100 % mientras quede presupuesto.
   const percent = limit > 0 ? Math.floor((spent / limit) * 100) : 0;
   const level = spent > limit ? 'exceeded' : spent >= limit * 0.8 ? 'warning' : 'ok';
@@ -32,7 +33,7 @@ export default function BudgetTotals({ currency, budgets, expense, label, income
         </Stat>
         <Stat tone={remaining < 0 ? 'danger' : 'success'} icon={remaining < 0 ? 'triangle-exclamation' : 'piggy-bank'}
           label={`${remaining < 0 ? 'Excedido' : 'Disponible'} · ${currency}`} value={show(Math.abs(remaining))}>
-          <small>{remaining < 0 ? 'Sobre el total proyectado' : 'Por gastar del total proyectado'}</small>
+          <small>{remaining < 0 ? 'Sobre el total proyectado' : 'Por gastar del total proyectado'}{outside > 0 && `, contando ${show(outside)} sin presupuesto`}</small>
         </Stat>
       </div>
       <div className="card">
