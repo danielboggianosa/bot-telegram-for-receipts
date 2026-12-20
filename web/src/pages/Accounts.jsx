@@ -228,7 +228,7 @@ function LoanForm({ accounts, onSave, onCancel }) {
       <Field label={borrowed ? '¿Quién te prestó?' : '¿A quién le prestaste?'}><input name="with" required maxLength="60" placeholder={borrowed ? 'BCP, papá…' : 'Ana'} /></Field>
       <Field label="Moneda"><select value={currency} onChange={(e) => { setCurrency(e.target.value); setAccountId(''); }}><option>PEN</option><option>USD</option></select></Field>
       <div className="field"><span>Monto del préstamo</span><AmountInput label="Monto del préstamo" value={principal} onChange={setPrincipal} currency={currency} /></div>
-      <Field label="Fecha"><input name="date" type="date" required defaultValue={todayDate()} /></Field>
+      <Field label={borrowed ? '¿Qué día recibiste el dinero?' : '¿Qué día entregaste el dinero?'}><input name="date" type="date" required defaultValue={todayDate()} /></Field>
       <Field label={borrowed ? '¿En qué cuenta entró el dinero?' : '¿De qué cuenta salió el dinero?'}><select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
         <option value="">Ninguna: ya lo tenía registrado</option>
         {own.map((a) => <option key={a._id} value={a._id}>{a.name} ({a.currency})</option>)}

@@ -3,6 +3,15 @@
 // Las pruebas fallan si no coinciden. Usa 2.x.0 para funciones nuevas y 2.x.y para arreglos.
 export const CHANGELOG = [
   {
+    version: '2.14.1',
+    date: '2026-12-20',
+    items: [
+      'Tarjetas: los movimientos históricos ya no alteran lo que hay que pagar del estado de cuenta.',
+      'Presupuestos y el bot muestran el mismo «Disponible» que Inicio: también descuentan lo gastado en categorías sin presupuesto.',
+      'Al crear un préstamo, la fecha indica claramente que es el día en que se recibió o entregó el dinero.',
+    ],
+  },
+  {
     version: '2.14.0',
     date: '2026-12-14',
     items: [

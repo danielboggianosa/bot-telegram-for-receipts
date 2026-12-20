@@ -19,10 +19,10 @@ function effectOn(id, t) {
     return change;
 }
 
-// Saldo de una cuenta al cierre de `date` (incluida).
+// Saldo de una cuenta al cierre de `date` (incluida). Lo histórico no cuenta: ya está en el saldo inicial.
 function balanceAt(account, transactions, date) {
     const id = String(account._id);
-    return transactions.reduce((total, t) => (confirmed(t) && t.date <= date ? total + effectOn(id, t) : total), account.initialBalance || 0);
+    return live(transactions).reduce((total, t) => (confirmed(t) && t.date <= date ? total + effectOn(id, t) : total), account.initialBalance || 0);
 }
 
 /**
