@@ -40,6 +40,15 @@ describe('pantallas del panel', () => {
     expect(crashes).toEqual([]);
   });
 
+  it('Inicio parte del dinero en cuentas y muestra lo de hoy por presupuesto', async () => {
+    const { main, crashes, done } = await openPage('Inicio');
+    done();
+    expect(main.textContent).toMatch(/Libre en tus cuentas\s*S\/ 600\.00/);
+    expect(main.textContent).toMatch(/desde mañana S\/ 60\.00 por día/);
+    expect(main.querySelector('.today-budgets').textContent).toMatch(/hoy S\/ 5\.00/);
+    expect(crashes).toEqual([]);
+  });
+
   it('el comprobante de un movimiento se ve con productos y totales', async () => {
     const { main, crashes, done } = await openPage('Movimientos');
     within(main).getAllByRole('button', { name: 'Comprobante' })[0].click();

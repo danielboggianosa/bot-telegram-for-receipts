@@ -1,10 +1,11 @@
-const { Transaction, Recurring, Budget, Category } = require('../models');
+const { Account, Transaction, Recurring, Budget, Category } = require('../models');
 const { periodProgress, budgetProgress, outsideAmounts } = require('../domain/finance');
 const { periodRecurring, recurringReport } = require('../domain/recurring');
 const { findPeriod } = require('../domain/period');
 const { addDays, dayOfMonth } = require('../domain/cycle');
 const { addMonths } = require('../domain/dates');
 const { buildOverview } = require('../domain/overview');
+const { pocket, budgetsToday } = require('../domain/pocket');
 const { loadViews } = require('./periods');
 
 const monthWindow = (month) => ({ start: `${month}-01`, end: dayOfMonth(month, 31) });
@@ -66,19 +67,24 @@ async function loadOverview(date, currency) {
     const state = await currentLines(date);
     const review = await reviewItems(date);
     const calendar = recurringItems(state).filter((i) => i.plan.currency === currency).map((i) => ({
-        planId: i.id, name: i.plan.name, accountId: i.plan.accountId || null, amount: i.status === 'paid' ? i.paid : i.plan.amount, date: i.due,
+        planId: i.id, categoryId: i.plan.categoryId ? String(i.plan.categoryId) : null, name: i.plan.name, accountId: i.plan.accountId || null, amount: i.status === 'paid' ? i.paid : i.plan.amount, date: i.due,
         status: i.status === 'paid' ? 'paid' : i.due < date ? 'overdue' : i.status,
     }));
     const upcoming = calendar.filter((c) => c.status !== 'paid' && c.status !== 'review')
-        .map((c) => ({ date: c.date < date ? date : c.date, amount: c.amount }));
+        .map((c) => ({ date: c.date < date ? date : c.date, amount: c.amount, categoryId: c.categoryId }));
+    const overview = buildOverview({ ...state, today: date, currency, upcoming });
+    const [accounts, confirmed] = await Promise.all([Account.find().lean(), Transaction.find({ status: 'confirmed' }).lean()]);
+    const at = { today: date, currency, daysLeft: overview.window.daysLeft };
     return {
         today: date,
+        pocket: pocket({ ...at, accounts, transactions: confirmed, window: state.window, upcoming: upcoming.filter((u) => u.date <= state.window.end) }),
+        budgetsToday: budgetsToday({ ...at, lines: state.lines, transactions: state.transactions, upcoming: upcoming.filter((u) => u.date <= state.window.end) }),
         period: state.view && {
             id: state.view.id, start: state.view.start, end: state.view.end, expected: state.view.expected,
             countdown: state.view.countdown,
         },
         month: state.month || null,
-        ...buildOverview({ ...state, today: date, currency, upcoming }),
+        ...overview,
         calendar: calendar.sort((a, b) => a.date.localeCompare(b.date)),
         review: { pending: review.pending.length, noAccount: review.noAccount.length, uncategorized: review.uncategorized.length },
     };
