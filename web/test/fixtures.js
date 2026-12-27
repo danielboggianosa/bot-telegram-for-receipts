@@ -96,6 +96,8 @@ export const routes = {
   }),
   '/recurring': () => ({ plans, ...recurringReport(plans, transactions, ym) }),
   '/overview': () => ({
+    pocket: { money: 100000, cardDebt: 30000, fixed: 10000, loans: 0, free: 60000, spentToday: 1000, daily: 6100, leftToday: 5100, tomorrow: 6000 },
+    budgetsToday: [{ categoryId: 'c0', remaining: 14000, spentToday: 1000, daily: 1500, leftToday: 500 }],
     today, period: null, month: ym, calendar, review: { pending: 0, noAccount: 0, uncategorized: 0 },
     ...buildOverview({ window: { start: d(1), end: d(28) }, previous: null, today, currency: 'PEN', lines, transactions, upcoming: [{ date: d(28), amount: 12000 }] }),
   }),

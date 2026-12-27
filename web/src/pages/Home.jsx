@@ -120,7 +120,7 @@ export default function Home({ currency, currentPeriod, goTo }) {
   const accountNames = byId(accounts);
   const names = byId(categories);
   const show = (cents) => money(cents, currency);
-  const { window, review } = overview;
+  const { window, review, pocket } = overview;
   const unit = overview.period ? 'periodo' : 'mes';
   const ahead = overview.spent - overview.expectedByNow;
   const overdue = overview.calendar.filter((c) => c.status === 'overdue');
@@ -151,15 +151,16 @@ export default function Home({ currency, currentPeriod, goTo }) {
       {!overview.period && <p className="muted">Mostrando el mes {overview.month}. Con periodos por sueldo (en Presupuestos), esto sigue tu fecha de pago.</p>}
 
       <section className="tiles">
-        <Stat tone={overview.available < 0 ? 'danger' : 'success'} icon="wallet" label={overview.available < 0 ? 'Excedido' : 'Disponible'}
-          value={show(Math.abs(overview.available))}>
-          <small>de {show(overview.projected)} proyectado · {days(window.daysLeft)} restantes{overview.fixedPending > 0 && ` · ${show(overview.fixedPending)} son de pagos fijos pendientes`}</small>
+        <Stat tone={pocket.free < 0 ? 'danger' : 'success'} icon="wallet" label={pocket.free < 0 ? 'Te falta' : 'Libre en tus cuentas'}
+          value={show(Math.abs(pocket.free))}>
+          <small>En cuentas {show(pocket.money)}{pocket.cardDebt > 0 && ` − tarjetas ${show(pocket.cardDebt)}`}
+            {pocket.fixed > 0 && ` − pagos fijos ${show(pocket.fixed)}`}{pocket.loans > 0 && ` − préstamos ${show(pocket.loans)}`}</small>
         </Stat>
-        <Stat tone={overview.spentToday > overview.dailyAllowance ? 'warning' : 'primary'} icon="calendar-day" label="Puedes gastar hoy" value={show(overview.dailyAllowance)}>
-          {overview.dailyAllowance > 0 && <Bar value={overview.spentToday} max={overview.dailyAllowance} />}
-          <small>{overview.dailyAllowance
-            ? `hoy llevas ${show(overview.spentToday)}${overview.spentToday > overview.dailyAllowance ? ` · ${show(overview.spentToday - overview.dailyAllowance)} de más` : ` · te quedan ${show(overview.dailyAllowance - overview.spentToday)}`}`
-            : 'ya no queda margen'}</small>
+        <Stat tone={pocket.leftToday < 0 || pocket.free < 0 ? 'warning' : 'primary'} icon="calendar-day" label="Puedes gastar hoy" value={show(Math.max(0, pocket.leftToday))}>
+          {pocket.daily > 0 && <Bar value={pocket.spentToday} max={pocket.daily} />}
+          <small>{pocket.daily > 0
+            ? `hoy llevas ${show(pocket.spentToday)} de ${show(pocket.daily)}${pocket.leftToday < 0 ? ` · ${show(-pocket.leftToday)} de más` : ''}${pocket.tomorrow !== null ? ` · desde mañana ${show(pocket.tomorrow)} por día` : ''}`
+            : `no hay dinero libre: hoy llevas ${show(pocket.spentToday)}`}</small>
         </Stat>
         <Stat tone={overview.projectedClose > overview.projected && overview.projected ? 'warning' : 'info'} icon="chart-line"
           label="Estimas cerrar en" value={show(overview.projectedClose)}>
@@ -179,7 +180,24 @@ export default function Home({ currency, currentPeriod, goTo }) {
                 title={`Esperado a hoy: ${show(overview.expectedByNow)}`} />
             </div>
           </div>
+          <p className="muted">{overview.available >= 0 ? `Del presupuesto te quedan ${show(overview.available)}` : `Presupuesto excedido en ${show(-overview.available)}`} de {show(overview.projected)} · {days(window.daysLeft)} restantes.</p>
           {overview.outside > 0 && <p className="muted">Incluye {show(overview.outside)} en categorías sin presupuesto.</p>}
+        </section>
+      )}
+
+      {overview.budgetsToday.length > 0 && (
+        <section className="card today-budgets">
+          <h2>Hoy por presupuesto</h2>
+          <p className="muted">Lo que queda de cada presupuesto repartido entre los días que faltan. No mira cuánto hay en tus cuentas.</p>
+          {overview.budgetsToday.map((b) => (
+            <div className="row" key={b.categoryId}>
+              <div>
+                <b>{names.get(b.categoryId)?.name}</b>
+                <span>{b.leftToday < 0 ? <b className="error">{show(-b.leftToday)} de más hoy</b> : <>hoy <b>{show(b.leftToday)}</b></>}
+                  {' '}· quedan {show(Math.max(0, b.remaining))}</span>
+              </div>
+            </div>
+          ))}
         </section>
       )}
 

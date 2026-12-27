@@ -3,6 +3,14 @@
 // Las pruebas fallan si no coinciden. Usa 2.x.0 para funciones nuevas y 2.x.y para arreglos.
 export const CHANGELOG = [
   {
+    version: '2.16.0',
+    date: '2026-12-27',
+    items: [
+      'Inicio: el termómetro diario parte del dinero que tienes. Libre en tus cuentas = efectivo, bancos y billeteras menos toda la deuda de tarjetas y los pagos pendientes. Si te pasas hoy, muestra cuánto baja lo de mañana.',
+      'Nuevo «Hoy por presupuesto»: cuánto puedes gastar hoy en alimentación, transporte y los demás.',
+    ],
+  },
+  {
     version: '2.15.1',
     date: '2026-12-27',
     items: [

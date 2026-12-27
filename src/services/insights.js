@@ -53,9 +53,11 @@ async function digest(date) {
         const rows = [`${currency} · ${unit} del ${dm(o.window.start)} al ${dm(o.window.end)} (quedan ${o.window.daysLeft} días)`,
             `Gastado: ${formatMoney(o.spent, currency)}${o.projected ? ` de ${formatMoney(o.projected, currency)}` : ''}`];
         if (o.projected) {
-            rows.push(o.available >= 0 ? `Disponible: ${formatMoney(o.available, currency)} · ${formatMoney(o.dailyAllowance, currency)} por día`
-                : `🚨 Excedido en ${formatMoney(-o.available, currency)}`);
+            rows.push(o.available >= 0 ? `Del presupuesto te quedan ${formatMoney(o.available, currency)}`
+                : `🚨 Presupuesto excedido en ${formatMoney(-o.available, currency)}`);
         }
+        rows.push(o.pocket.free >= 0 ? `💵 Libre en tus cuentas: ${formatMoney(o.pocket.free, currency)} · hoy puedes gastar ${formatMoney(Math.max(0, o.pocket.leftToday), currency)}`
+            : `🚨 Te faltan ${formatMoney(-o.pocket.free, currency)} para cubrir tarjetas y pagos pendientes`);
         rows.push(`Al ritmo actual cierras en ${formatMoney(o.projectedClose, currency)}`);
         if (o.alerts.length) rows.push(`⚠️ ${o.alerts.length} presupuesto${o.alerts.length === 1 ? '' : 's'} en alerta (/presupuesto)`);
         blocks.push(rows.join('\n'));
