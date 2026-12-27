@@ -113,6 +113,8 @@ function Calendar({ overview, show, onPay, names }) {
 export default function Home({ currency, currentPeriod, goTo }) {
   const { data, error, reload } = useData([`/overview?currency=${currency}`, '/categories', '/goals', '/accounts', '/cards']);
   const [run, actionError] = useAction();
+  // Apagado por defecto; se recuerda en este navegador.
+  const [countCards, setCountCards] = useState(() => localStorage.getItem('countCards') === '1');
   if (!data) return <Status error={error} />;
   const [overview, categories, { goals: allGoals }, accounts, cards] = data;
   const cardsDue = cards.filter((c) => c.currency === currency && c.statement?.toPay > 0 && c.statement.daysToDue <= 5);
@@ -120,7 +122,12 @@ export default function Home({ currency, currentPeriod, goTo }) {
   const accountNames = byId(accounts);
   const names = byId(categories);
   const show = (cents) => money(cents, currency);
-  const { window, review, pocket } = overview;
+  const { window, review } = overview;
+  const pocket = countCards ? overview.pocketWithCards : overview.pocket;
+  const toggleCards = (on) => {
+    localStorage.setItem('countCards', on ? '1' : '');
+    setCountCards(on);
+  };
   const unit = overview.period ? 'periodo' : 'mes';
   const ahead = overview.spent - overview.expectedByNow;
   const overdue = overview.calendar.filter((c) => c.status === 'overdue');
@@ -150,10 +157,16 @@ export default function Home({ currency, currentPeriod, goTo }) {
       {currentPeriod && <PeriodHeader period={currentPeriod} />}
       {!overview.period && <p className="muted">Mostrando el mes {overview.month}. Con periodos por sueldo (en Presupuestos), esto sigue tu fecha de pago.</p>}
 
+      {overview.pocket.cardDebt > 0 && (
+        <label className="check no-print">
+          <input type="checkbox" checked={countCards} onChange={(e) => toggleCards(e.target.checked)} />
+          <span>Restar deuda de tarjetas ({show(overview.pocket.cardDebt)})</span>
+        </label>
+      )}
       <section className="tiles">
         <Stat tone={pocket.free < 0 ? 'danger' : 'success'} icon="wallet" label={pocket.free < 0 ? 'Te falta' : 'Libre en tus cuentas'}
           value={show(Math.abs(pocket.free))}>
-          <small>En cuentas {show(pocket.money)}{pocket.cardDebt > 0 && ` − tarjetas ${show(pocket.cardDebt)}`}
+          <small>En cuentas {show(pocket.money)}{countCards && pocket.cardDebt > 0 && ` − tarjetas ${show(pocket.cardDebt)}`}
             {pocket.fixed > 0 && ` − pagos fijos ${show(pocket.fixed)}`}{pocket.loans > 0 && ` − préstamos ${show(pocket.loans)}`}</small>
         </Stat>
         <Stat tone={pocket.leftToday < 0 || pocket.free < 0 ? 'warning' : 'primary'} icon="calendar-day" label="Puedes gastar hoy" value={show(Math.max(0, pocket.leftToday))}>

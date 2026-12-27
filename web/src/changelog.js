@@ -3,6 +3,13 @@
 // Las pruebas fallan si no coinciden. Usa 2.x.0 para funciones nuevas y 2.x.y para arreglos.
 export const CHANGELOG = [
   {
+    version: '2.16.1',
+    date: '2026-12-27',
+    items: [
+      'Inicio: casilla «Restar deuda de tarjetas», apagada por defecto. Márcala para que el dinero libre descuente lo que debes en tus tarjetas.',
+    ],
+  },
+  {
     version: '2.16.0',
     date: '2026-12-27',
     items: [

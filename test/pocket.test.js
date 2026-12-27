@@ -13,15 +13,18 @@ const accounts = [
 const base = { accounts, window: { start: '2026-12-01', end: '2026-12-29' }, today: '2026-12-20', currency: 'PEN', daysLeft: 9 };
 
 test('dinero libre: cuentas menos tarjetas, recurrentes y cuotas; la compra con tarjeta baja hoy', () => {
-    const calm = pocket({ ...base, transactions: [], upcoming: [{ amount: 10000 }] });
+    // Por defecto la deuda de tarjetas no se resta, y una compra con tarjeta no infla la cuota.
+    const off = pocket({ ...base, transactions: [t({ accountId: 'c', amount: 14000 })], upcoming: [{ amount: 10000 }] });
+    assert.deepEqual([off.free, off.daily, off.spentToday], [80000, 8000, 14000]);
+    const calm = pocket({ ...base, countCards: true, transactions: [], upcoming: [{ amount: 10000 }] });
     assert.deepEqual([calm.money, calm.cardDebt, calm.fixed, calm.loans, calm.free, calm.daily], [100000, 30000, 10000, 10000, 50000, 5000]);
-    const after = pocket({ ...base, transactions: [t({ accountId: 'c', amount: 14000 })], upcoming: [{ amount: 10000 }] });
+    const after = pocket({ ...base, countCards: true, transactions: [t({ accountId: 'c', amount: 14000 })], upcoming: [{ amount: 10000 }] });
     // La cuota de hoy no cambia; te pasaste en 90 y mañana baja.
     assert.deepEqual([after.daily, after.leftToday, after.tomorrow], [5000, -9000, 4000]);
 });
 
 test('dinero libre negativo: no hay margen diario', () => {
-    const r = pocket({ ...base, transactions: [], upcoming: [{ amount: 90000 }] });
+    const r = pocket({ ...base, countCards: true, transactions: [], upcoming: [{ amount: 90000 }] });
     assert.equal(r.free, -30000);
     assert.equal(r.daily, 0);
 });

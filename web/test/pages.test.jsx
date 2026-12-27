@@ -43,6 +43,9 @@ describe('pantallas del panel', () => {
   it('Inicio parte del dinero en cuentas y muestra lo de hoy por presupuesto', async () => {
     const { main, crashes, done } = await openPage('Inicio');
     done();
+    expect(main.textContent).toMatch(/Libre en tus cuentas\s*S\/ 900\.00/);
+    // La deuda de tarjetas solo se resta al marcar la casilla.
+    fireEvent.click(within(main).getByRole('checkbox', { name: /Restar deuda de tarjetas/ }));
     expect(main.textContent).toMatch(/Libre en tus cuentas\s*S\/ 600\.00/);
     expect(main.textContent).toMatch(/desde mañana S\/ 60\.00 por día/);
     expect(main.querySelector('.today-budgets').textContent).toMatch(/hoy S\/ 5\.00/);
