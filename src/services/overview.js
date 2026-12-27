@@ -1,5 +1,5 @@
 const { Transaction, Recurring, Budget, Category } = require('../models');
-const { periodProgress, budgetProgress } = require('../domain/finance');
+const { periodProgress, budgetProgress, outsideAmounts } = require('../domain/finance');
 const { periodRecurring, recurringReport } = require('../domain/recurring');
 const { findPeriod } = require('../domain/period');
 const { addDays, dayOfMonth } = require('../domain/cycle');
@@ -84,4 +84,29 @@ async function loadOverview(date, currency) {
     };
 }
 
-module.exports = { currentLines, recurringItems, unpaidRecurring, reviewItems, loadOverview };
+/**
+ * Marca en cada gasto `outside`: cuánto quedó fuera de lo proyectado en su periodo de sueldo (o su mes).
+ * Sirve para filtrar los gastos extra en Movimientos.
+ */
+async function markOutside(list, date) {
+    const expenses = list.filter((t) => t.type === 'expense' && t.status === 'confirmed' && !t.historical);
+    if (!expenses.length) return list;
+    const [views, plans, budgets] = await Promise.all([loadViews(date), Recurring.find().lean(), Budget.find().lean()]);
+    const groups = new Map();
+    for (const t of expenses) {
+        const view = findPeriod(views, t.date);
+        const id = view ? `p:${view.start}` : `m:${t.date.slice(0, 7)}`;
+        if (!groups.has(id)) groups.set(id, { view, month: t.date.slice(0, 7), items: [] });
+        groups.get(id).items.push(t);
+    }
+    const first = [...groups.values()].map((g) => (g.view ? g.view.start : `${g.month}-01`)).sort()[0];
+    const transactions = await Transaction.find({ date: { $gte: `${addMonths(first.slice(0, 7), -1)}-01` } }).lean();
+    const outside = new Map();
+    for (const { view, month, items } of groups.values()) {
+        const lines = view ? periodProgress(view, transactions, plans) : budgetProgress(budgets, transactions, month, plans, dayOfMonth(month, 31));
+        for (const [id, cents] of outsideAmounts(items, lines)) outside.set(id, cents);
+    }
+    return list.map((t) => (outside.has(String(t._id)) ? { ...t, outside: outside.get(String(t._id)) } : t));
+}
+
+module.exports = { markOutside, currentLines, recurringItems, unpaidRecurring, reviewItems, loadOverview };

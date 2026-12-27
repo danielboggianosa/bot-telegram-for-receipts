@@ -20,7 +20,7 @@ const { ValidationError, check } = require('../domain/validation');
 const { createTransaction, updateTransaction, FIELDS } = require('../services/transactions');
 const { importExistingReceipts } = require('../services/receipts');
 const { processReceiptImage } = require('../services/receiptImage');
-const { loadOverview, reviewItems } = require('../services/overview');
+const { loadOverview, reviewItems, markOutside } = require('../services/overview');
 const { loadGoals } = require('../services/goals');
 const { settleShared, openShared } = require('../services/shared');
 const { createLoan, payLoan } = require('../services/loans');
@@ -191,7 +191,8 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
         const filter = req.query.status === 'pending'
             ? { status: 'pending' }
             : { date: { $regex: `^${monthOf(req)}` } };
-        res.json(await Transaction.find(filter).sort({ date: -1, createdAt: -1 }).lean());
+        const list = await Transaction.find(filter).sort({ date: -1, createdAt: -1 }).lean();
+        res.json(req.query.status === 'pending' ? list : await markOutside(list, today(timezone)));
     });
     api.post('/transactions', async (req, res) =>
         res.status(201).json(await createTransaction({

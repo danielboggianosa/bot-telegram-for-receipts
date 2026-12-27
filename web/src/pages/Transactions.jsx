@@ -164,6 +164,31 @@ function ReceiptPeek({ id }) {
   );
 }
 
+// Gastos fuera de presupuesto agrupados por categoría: ayuda a decidir si algo merece su propio presupuesto.
+function OutsideSummary({ list, categoryNames }) {
+  const groups = new Map();
+  for (const t of list.filter((x) => x.outside > 0)) {
+    const ids = t.splits?.length ? t.splits.map((s) => s.categoryId) : [t.categoryId];
+    const name = ids.map((id) => (id ? categoryNames.get(id)?.name || 'Categoría borrada' : 'Sin categoría')).join(' + ');
+    const id = `${name}|${t.currency}`;
+    const g = groups.get(id) || { name, currency: t.currency, amount: 0, count: 0 };
+    g.amount += t.outside;
+    g.count += 1;
+    groups.set(id, g);
+  }
+  const rows = [...groups.values()].sort((a, b) => b.amount - a.amount);
+  if (!rows.length) return null;
+  return (
+    <div className="outside-summary">
+      <p className="muted">Gastos que no entraron en ningún presupuesto ni recurrente de su periodo (solo tu parte, si fue compartido). Si una categoría se repite, quizá merece su propio presupuesto.</p>
+      <table className="compact">
+        <thead><tr><th>Categoría</th><th>Gastos</th><th>Fuera de presupuesto</th></tr></thead>
+        <tbody>{rows.map((r) => <tr key={`${r.name}|${r.currency}`}><td>{r.name}</td><td>{r.count}</td><td><b>{money(r.amount, r.currency)}</b></td></tr>)}</tbody>
+      </table>
+    </div>
+  );
+}
+
 export default function Transactions({ month }) {
   const [filters, setFilters] = useState({ text: '', type: '', categoryId: '', accountId: '' });
   // Con «todo el historial», la búsqueda va al servidor; se espera a que dejes de escribir.
@@ -226,7 +251,8 @@ export default function Transactions({ month }) {
     const categories = t.splits?.length ? t.splits.map((s) => s.categoryId) : [t.categoryId];
     return words.every((w) => haystack.includes(w))
       && (!filters.type || t.type === filters.type)
-      && (!filters.categoryId || categories.includes(filters.categoryId === 'none' ? null : filters.categoryId))
+      && (!filters.categoryId || (filters.categoryId === 'outside' ? t.outside > 0
+        : categories.includes(filters.categoryId === 'none' ? null : filters.categoryId)))
       && (!filters.accountId || t.accountId === filters.accountId || t.toAccountId === filters.accountId
         || (filters.accountId === 'none' && !t.accountId));
   };
@@ -306,7 +332,7 @@ export default function Transactions({ month }) {
             <option value="">Todos los tipos</option>{Object.entries(LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
           <select aria-label="Categoría" value={filters.categoryId} onChange={setFilter('categoryId')}>
-            <option value="">Todas las categorías</option><option value="none">Sin categoría</option>
+            <option value="">Todas las categorías</option><option value="outside">Fuera de presupuesto</option><option value="none">Sin categoría</option>
             {categories.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
           </select>
           <select aria-label="Cuenta" value={filters.accountId} onChange={setFilter('accountId')}>
@@ -316,6 +342,7 @@ export default function Transactions({ month }) {
           {filtering && <button type="button" className="link" onClick={() => setFilters({ text: '', type: '', categoryId: '', accountId: '' })}>Limpiar</button>}
         </div>
         {filtering && <p className="muted">{confirmed.length} movimientos{totals && ` · gastos ${totals}`}</p>}
+        {filters.categoryId === 'outside' && <OutsideSummary list={confirmed} categoryNames={categoryNames} />}
         {chosen.length > 0 && (
           <div className="batch-bar" role="region" aria-label="Acciones para los elegidos">
             <b>{chosen.length} elegidos</b>
