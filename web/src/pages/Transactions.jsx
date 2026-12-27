@@ -165,16 +165,19 @@ function ReceiptPeek({ id }) {
 }
 
 // Gastos fuera de presupuesto agrupados por categoría: ayuda a decidir si algo merece su propio presupuesto.
+// Un gasto dividido suma cada parte en su propia categoría.
 function OutsideSummary({ list, categoryNames }) {
   const groups = new Map();
   for (const t of list.filter((x) => x.outside > 0)) {
-    const ids = t.splits?.length ? t.splits.map((s) => s.categoryId) : [t.categoryId];
-    const name = ids.map((id) => (id ? categoryNames.get(id)?.name || 'Categoría borrada' : 'Sin categoría')).join(' + ');
-    const id = `${name}|${t.currency}`;
-    const g = groups.get(id) || { name, currency: t.currency, amount: 0, count: 0 };
-    g.amount += t.outside;
-    g.count += 1;
-    groups.set(id, g);
+    const parts = t.outsideParts || [{ categoryId: t.categoryId || null, amount: t.outside }];
+    for (const part of parts) {
+      const name = part.categoryId ? categoryNames.get(part.categoryId)?.name || 'Categoría borrada' : 'Sin categoría';
+      const id = `${part.categoryId}|${t.currency}`;
+      const g = groups.get(id) || { name, currency: t.currency, amount: 0, count: 0 };
+      g.amount += part.amount;
+      g.count += 1;
+      groups.set(id, g);
+    }
   }
   const rows = [...groups.values()].sort((a, b) => b.amount - a.amount);
   if (!rows.length) return null;
@@ -183,7 +186,7 @@ function OutsideSummary({ list, categoryNames }) {
       <p className="muted">Gastos que no entraron en ningún presupuesto ni recurrente de su periodo (solo tu parte, si fue compartido). Si una categoría se repite, quizá merece su propio presupuesto.</p>
       <table className="compact">
         <thead><tr><th>Categoría</th><th>Gastos</th><th>Fuera de presupuesto</th></tr></thead>
-        <tbody>{rows.map((r) => <tr key={`${r.name}|${r.currency}`}><td>{r.name}</td><td>{r.count}</td><td><b>{money(r.amount, r.currency)}</b></td></tr>)}</tbody>
+        <tbody>{rows.map((r) => <tr key={`${r.name}|${r.currency}|${r.amount}`}><td>{r.name}</td><td>{r.count}</td><td><b>{money(r.amount, r.currency)}</b></td></tr>)}</tbody>
       </table>
     </div>
   );

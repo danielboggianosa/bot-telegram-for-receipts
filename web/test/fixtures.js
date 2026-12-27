@@ -32,7 +32,7 @@ export const transactions = [
   [1, 180000, 'Alquiler depto', 'c2', 'r1'], [1, 4550, 'Tambo', 'c0', null, 'x1'], [1, 2200, 'Uber', 'c1'],
 ].map(([n, amount, merchant, categoryId, recurringId, receiptId], i) => ({
   // El servidor marca `outside` en los gastos fuera de presupuesto; aquí, el Uber.
-  ...(merchant === 'Uber' && { outside: 2200 }),
+  ...(merchant === 'Uber' && { outside: 2200, outsideParts: [{ categoryId, amount: 2200 }] }),
   _id: `t${i}`, type: 'expense', status: 'confirmed', currency: 'PEN', date: d(Math.min(n, day)), amount, merchant,
   categoryId, recurringId: recurringId || null, receiptId: receiptId || null, accountId: 'a1', note: '',
 }));
