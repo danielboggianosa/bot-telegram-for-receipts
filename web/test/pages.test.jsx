@@ -29,6 +29,17 @@ describe('pantallas del panel', () => {
     expect([...missing]).toEqual([]);
   });
 
+  it('el filtro «Fuera de presupuesto» deja solo los gastos extra y los resume por categoría', async () => {
+    const { main, crashes, done } = await openPage('Movimientos');
+    fireEvent.change(within(main).getByLabelText('Categoría'), { target: { value: 'outside' } });
+    done();
+    expect(main.textContent).toContain('1 movimientos');
+    expect(within(main).queryByText('Tambo')).toBeNull();
+    expect(main.textContent).toMatch(/Gastos que no entraron/);
+    expect(main.querySelector('.outside-summary').textContent).toMatch(/S\/ 22\.00/);
+    expect(crashes).toEqual([]);
+  });
+
   it('el comprobante de un movimiento se ve con productos y totales', async () => {
     const { main, crashes, done } = await openPage('Movimientos');
     within(main).getAllByRole('button', { name: 'Comprobante' })[0].click();

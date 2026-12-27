@@ -428,3 +428,19 @@ test('préstamos: lo pendiente sale del saldo y los pagos son transferencias', (
     const s2 = loanStatus(lent, accountBalances([lent, bank], back).get('P'), back, '2026-12-14');
     assert.deepEqual([s2.pending, s2.paid, s2.payments, s2.settled], [6000, 4000, 1, false]);
 });
+
+test('fuera de presupuesto: solo la parte de categorías sin línea, y tu parte si fue compartido', () => {
+    const { outsideAmounts } = require('../src/domain/finance');
+    const lines = [{ categoryId: 'food', currency: 'PEN' }, { categoryId: 'tech', currency: 'USD' }];
+    const e = (over) => ({ type: 'expense', status: 'confirmed', currency: 'PEN', date: '2026-12-10', ...over });
+    const result = outsideAmounts([
+        e({ _id: '1', categoryId: 'food', amount: 1000 }),
+        e({ _id: '2', categoryId: 'bars', amount: 3000, shares: [{ with: 'Ana', amount: 1000 }] }),
+        e({ _id: '3', categoryId: null, amount: 500 }),
+        e({ _id: '4', categoryId: null, amount: 700, recurringId: 'r' }),
+        e({ _id: '5', categoryId: null, amount: 4000, splits: [{ categoryId: 'food', amount: 1500 }, { categoryId: 'gifts', amount: 2500 }] }),
+        e({ _id: '6', categoryId: 'tech', amount: 900 }),
+        e({ _id: '7', categoryId: 'bars', amount: 800, historical: true }),
+    ], lines);
+    assert.deepEqual([...result.entries()], [['2', 2000], ['3', 500], ['5', 2500], ['6', 900]]);
+});

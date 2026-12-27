@@ -331,4 +331,23 @@ function analyze(transactions, month, currency, windows = monthWindows(month)) {
     };
 }
 
-module.exports = { LOAN_START, loanStatus, accountBalances, accountStatement, creditStatus, creditStatuses, budgetProgress, periodProgress, budgetLevel, analyze, dailySpending };
+/**
+ * Cuánto de cada gasto quedó fuera de lo proyectado: la parte (tuya) de categorías sin presupuesto ni recurrentes
+ * en ese periodo. Sin categoría solo se considera proyectado si es el pago de un recurrente.
+ * @param {object[]} expenses  Gastos de una misma ventana.
+ * @param {object[]} lines     Líneas de presupuesto de esa ventana (periodProgress o budgetProgress).
+ * @returns {Map<string, number>} id → centavos fuera de presupuesto (solo los que tienen algo fuera).
+ */
+function outsideAmounts(expenses, lines) {
+    const covered = new Set(lines.map((l) => lineKey(l.categoryId, l.currency)));
+    const result = new Map();
+    for (const t of forSpending(live(expenses)).filter((x) => x.type === 'expense')) {
+        const outside = byCategoryParts([t])
+            .filter((p) => (p.categoryId ? !covered.has(lineKey(p.categoryId, t.currency)) : !t.recurringId))
+            .reduce((total, p) => total + p.amount, 0);
+        if (outside > 0) result.set(String(t._id), outside);
+    }
+    return result;
+}
+
+module.exports = { outsideAmounts, LOAN_START, loanStatus, accountBalances, accountStatement, creditStatus, creditStatuses, budgetProgress, periodProgress, budgetLevel, analyze, dailySpending };

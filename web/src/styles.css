@@ -649,3 +649,4 @@ button.app-version:hover, .sidebar nav button.app-version:hover { background: tr
 }
 .page-actions { display: flex; justify-content: flex-end; margin-bottom: 0.75rem; }
 .account.danger { --tone: var(--danger); --tone-text: var(--danger-text); }
+.outside-summary { margin: 0.5rem 0 1rem; } .outside-summary table { max-width: 32rem; }

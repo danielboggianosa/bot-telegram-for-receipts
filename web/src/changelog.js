@@ -3,6 +3,13 @@
 // Las pruebas fallan si no coinciden. Usa 2.x.0 para funciones nuevas y 2.x.y para arreglos.
 export const CHANGELOG = [
   {
+    version: '2.15.0',
+    date: '2026-12-27',
+    items: [
+      'Movimientos: en el filtro de categorías, «Fuera de presupuesto» muestra los gastos que no entraron en ningún presupuesto ni recurrente de su periodo, con un resumen por categoría para decidir si fueron algo extra o merecen su propio presupuesto.',
+    ],
+  },
+  {
     version: '2.14.1',
     date: '2026-12-20',
     items: [
