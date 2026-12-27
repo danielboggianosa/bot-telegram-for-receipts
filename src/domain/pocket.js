@@ -10,11 +10,11 @@ const todaysExpenses = (transactions, today, currency) => forSpending(live(trans
     .filter((t) => t.type === 'expense' && t.date === today && t.currency === currency && !t.recurringId);
 
 /**
- * Dinero libre = lo que hay en efectivo, bancos y billeteras − toda la deuda de tarjetas
- * − recurrentes que faltan − cuotas de préstamos que vencen antes del próximo pago.
+ * Dinero libre = lo que hay en efectivo, bancos y billeteras − recurrentes que faltan − cuotas de préstamos
+ * que vencen antes del próximo pago. Con `countCards`, además resta toda la deuda de tarjetas.
  * @param {object[]} upcoming  Recurrentes sin pagar del periodo: [{date, amount}].
  */
-function pocket({ accounts, transactions, upcoming, window, today, currency, daysLeft }) {
+function pocket({ accounts, transactions, upcoming, window, today, currency, daysLeft, countCards = false }) {
     const balances = accountBalances(accounts, transactions);
     const own = accounts.filter((a) => a.currency === currency);
     const balance = (a) => balances.get(String(a._id)) ?? 0;
@@ -29,11 +29,15 @@ function pocket({ accounts, transactions, upcoming, window, today, currency, day
             && String(t.toAccountId) === String(a._id) && t.date >= window.start && t.date <= window.end);
         return paid ? total : total + Math.min(status.installmentAmount || status.pending, status.pending);
     }, 0);
-    const free = money - cardDebt - fixed - loans;
+    const free = money - (countCards ? cardDebt : 0) - fixed - loans;
     const ids = new Set(own.filter((a) => a.kind !== 'loan').map((a) => String(a._id)));
-    const spentToday = sum(todaysExpenses(transactions, today, currency).filter((t) => ids.has(String(t.accountId))));
+    const todays = todaysExpenses(transactions, today, currency).filter((t) => ids.has(String(t.accountId)));
+    const spentToday = sum(todays);
     // La cuota del día se fija con lo que había al empezar: lo que gastes hoy se descuenta de ella.
-    const daily = perDay(free + spentToday, daysLeft + 1);
+    // Si no se cuentan las tarjetas, una compra con tarjeta no salió del dinero libre y no se devuelve a él.
+    const cards = new Set(own.filter((a) => a.kind === 'card').map((a) => String(a._id)));
+    const taken = countCards ? todays : todays.filter((t) => !cards.has(String(t.accountId)));
+    const daily = perDay(free + sum(taken), daysLeft + 1);
     return {
         money, cardDebt, fixed, loans, free, spentToday, daily,
         leftToday: daily - spentToday,

@@ -77,7 +77,9 @@ async function loadOverview(date, currency) {
     const at = { today: date, currency, daysLeft: overview.window.daysLeft };
     return {
         today: date,
-        pocket: pocket({ ...at, accounts, transactions: confirmed, window: state.window, upcoming: upcoming.filter((u) => u.date <= state.window.end) }),
+        // Sin y con la deuda de tarjetas: en Inicio se elige con una casilla.
+        ...Object.fromEntries([['pocket', false], ['pocketWithCards', true]].map(([name, countCards]) => [name,
+            pocket({ ...at, countCards, accounts, transactions: confirmed, window: state.window, upcoming: upcoming.filter((u) => u.date <= state.window.end) })])),
         budgetsToday: budgetsToday({ ...at, lines: state.lines, transactions: state.transactions, upcoming: upcoming.filter((u) => u.date <= state.window.end) }),
         period: state.view && {
             id: state.view.id, start: state.view.start, end: state.view.end, expected: state.view.expected,

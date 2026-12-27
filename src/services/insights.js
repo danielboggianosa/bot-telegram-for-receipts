@@ -57,7 +57,7 @@ async function digest(date) {
                 : `🚨 Presupuesto excedido en ${formatMoney(-o.available, currency)}`);
         }
         rows.push(o.pocket.free >= 0 ? `💵 Libre en tus cuentas: ${formatMoney(o.pocket.free, currency)} · hoy puedes gastar ${formatMoney(Math.max(0, o.pocket.leftToday), currency)}`
-            : `🚨 Te faltan ${formatMoney(-o.pocket.free, currency)} para cubrir tarjetas y pagos pendientes`);
+            : `🚨 Te faltan ${formatMoney(-o.pocket.free, currency)} para cubrir los pagos pendientes`);
         rows.push(`Al ritmo actual cierras en ${formatMoney(o.projectedClose, currency)}`);
         if (o.alerts.length) rows.push(`⚠️ ${o.alerts.length} presupuesto${o.alerts.length === 1 ? '' : 's'} en alerta (/presupuesto)`);
         blocks.push(rows.join('\n'));
