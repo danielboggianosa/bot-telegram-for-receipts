@@ -442,5 +442,10 @@ test('fuera de presupuesto: solo la parte de categorías sin línea, y tu parte 
         e({ _id: '6', categoryId: 'tech', amount: 900 }),
         e({ _id: '7', categoryId: 'bars', amount: 800, historical: true }),
     ], lines);
-    assert.deepEqual([...result.entries()], [['2', 2000], ['3', 500], ['5', 2500], ['6', 900]]);
+    assert.deepEqual([...result.entries()].map(([id, v]) => [id, v.amount]), [['2', 2000], ['3', 500], ['5', 2500], ['6', 900]]);
+    // En un gasto dividido solo queda fuera la parte de la categoría sin presupuesto, con su categoría.
+    assert.deepEqual(result.get('5').parts, [{ categoryId: 'gifts', amount: 2500 }]);
+    const both = outsideAmounts([e({ _id: '8', categoryId: null, amount: 1440,
+        splits: [{ categoryId: 'clean', amount: 1190 }, { categoryId: 'care', amount: 250 }] })], lines);
+    assert.deepEqual(both.get('8').parts, [{ categoryId: 'clean', amount: 1190 }, { categoryId: 'care', amount: 250 }]);
 });

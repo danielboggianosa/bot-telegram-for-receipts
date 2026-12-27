@@ -104,9 +104,12 @@ async function markOutside(list, date) {
     const outside = new Map();
     for (const { view, month, items } of groups.values()) {
         const lines = view ? periodProgress(view, transactions, plans) : budgetProgress(budgets, transactions, month, plans, dayOfMonth(month, 31));
-        for (const [id, cents] of outsideAmounts(items, lines)) outside.set(id, cents);
+        for (const [id, value] of outsideAmounts(items, lines)) outside.set(id, value);
     }
-    return list.map((t) => (outside.has(String(t._id)) ? { ...t, outside: outside.get(String(t._id)) } : t));
+    return list.map((t) => {
+        const value = outside.get(String(t._id));
+        return value ? { ...t, outside: value.amount, outsideParts: value.parts } : t;
+    });
 }
 
 module.exports = { markOutside, currentLines, recurringItems, unpaidRecurring, reviewItems, loadOverview };

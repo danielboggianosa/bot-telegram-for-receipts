@@ -3,6 +3,13 @@
 // Las pruebas fallan si no coinciden. Usa 2.x.0 para funciones nuevas y 2.x.y para arreglos.
 export const CHANGELOG = [
   {
+    version: '2.15.1',
+    date: '2026-12-27',
+    items: [
+      'Fuera de presupuesto: un gasto dividido suma cada parte en su propia categoría, en vez de mostrar las categorías juntas.',
+    ],
+  },
+  {
     version: '2.15.0',
     date: '2026-12-27',
     items: [
