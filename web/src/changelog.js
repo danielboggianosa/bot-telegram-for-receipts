@@ -3,6 +3,13 @@
 // Las pruebas fallan si no coinciden. Usa 2.x.0 para funciones nuevas y 2.x.y para arreglos.
 export const CHANGELOG = [
   {
+    version: '2.16.2',
+    date: '2026-12-27',
+    items: [
+      'Movimientos: los botones de acción quedan siempre visibles a la derecha, aunque la tabla no quepa en la pantalla.',
+    ],
+  },
+  {
     version: '2.16.1',
     date: '2026-12-27',
     items: [
