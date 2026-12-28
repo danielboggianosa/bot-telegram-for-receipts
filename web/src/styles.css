@@ -650,3 +650,18 @@ button.app-version:hover, .sidebar nav button.app-version:hover { background: tr
 .page-actions { display: flex; justify-content: flex-end; margin-bottom: 0.75rem; }
 .account.danger { --tone: var(--danger); --tone-text: var(--danger-text); }
 .outside-summary { margin: 0.5rem 0 1rem; } .outside-summary table { max-width: 32rem; }
+/* Las acciones quedan siempre a la vista, aunque la tabla no quepa y se desplace de lado. */
+@media screen and (min-width: 768px) {
+  .movements .c-actions, .movements .actions-head { position: sticky; right: 0; z-index: 1; background: var(--surface); box-shadow: -0.5rem 0 0.5rem -0.5rem rgb(0 0 0 / 35%); }
+  .movements tbody tr:hover .c-actions { background: var(--gray-100); }
+  .movements tr.selected .c-actions { background: var(--selected); }
+  .movements .c-merchant, .movements .c-detail { min-width: 7rem; }
+}
+/* La tabla de movimientos usa el ancho disponible y parte los textos largos antes de desplazarse. */
+@media screen and (min-width: 768px) {
+  main:has(.movements) { max-width: 1440px; }
+  .movements th, .movements td { padding-left: 0.4rem; padding-right: 0.4rem; }
+  .movements .c-account, .movements .c-category { white-space: normal; min-width: 6rem; }
+  .movements .c-merchant, .movements .c-detail { min-width: 6.5rem; }
+  .movements .c-date, .movements .c-amount { white-space: nowrap; }
+}
