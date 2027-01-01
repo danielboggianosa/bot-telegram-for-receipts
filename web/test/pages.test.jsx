@@ -67,6 +67,19 @@ describe('pantallas del panel', () => {
     expect(crashes).toEqual([]);
   });
 
+  it('un préstamo permite aplazar el próximo pago', async () => {
+    const { main, crashes, done } = await openPage('Cuentas');
+    const card = within(main).getByRole('heading', { name: 'Préstamo de BCP' }).closest('article');
+    fireEvent.click(within(card).getByRole('button', { name: /Fecha/ }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(/Próximo pago/), { target: { value: '2027-02-15' } });
+    fireEvent.submit(within(dialog).getByLabelText(/Próximo pago/).form);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ method: 'PATCH', path: '/loans/a4/schedule', body: { nextPayment: '2027-02-15', dueDay: 5 } });
+    done();
+    expect(crashes).toEqual([]);
+  });
+
   it('el comprobante de un movimiento se ve con productos y totales', async () => {
     const { main, crashes, done } = await openPage('Movimientos');
     within(main).getAllByRole('button', { name: 'Comprobante' })[0].click();

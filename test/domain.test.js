@@ -449,3 +449,12 @@ test('fuera de presupuesto: solo la parte de categorías sin línea, y tu parte 
         splits: [{ categoryId: 'clean', amount: 1190 }, { categoryId: 'care', amount: 250 }] })], lines);
     assert.deepEqual(both.get('8').parts, [{ categoryId: 'clean', amount: 1190 }, { categoryId: 'care', amount: 250 }]);
 });
+
+test('préstamos: un aplazamiento cambia el próximo pago hasta que pasa', () => {
+    const { loanStatus } = require('../src/domain/finance');
+    const loan = { _id: 'L', kind: 'loan', loan: { direction: 'borrowed', principal: 60000, startDate: '2026-12-01', dueDay: 28, nextPayment: '2027-02-15' } };
+    const s = loanStatus(loan, -60000, [], '2027-01-01');
+    assert.deepEqual([s.nextDue, s.deferred], ['2027-02-15', true]);
+    const later = loanStatus(loan, -60000, [], '2027-02-16');
+    assert.deepEqual([later.nextDue, later.deferred], ['2027-02-28', false]);
+});

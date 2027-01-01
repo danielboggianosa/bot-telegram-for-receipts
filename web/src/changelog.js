@@ -3,6 +3,15 @@
 // Las pruebas fallan si no coinciden. Usa 2.x.0 para funciones nuevas y 2.x.y para arreglos.
 export const CHANGELOG = [
   {
+    version: '2.18.0',
+    date: '2027-01-01',
+    items: [
+      'Los movimientos de una cuenta se abren en su propia vista, con un botón para volver a Cuentas.',
+      'Préstamos: el botón «Fecha» permite aplazar el próximo pago o cambiar el día de pago.',
+      'Las listas ordenan por día y, dentro del mismo día, por lo último que registraste (también Revisión y el calendario de Inicio).',
+    ],
+  },
+  {
     version: '2.17.0',
     date: '2027-01-01',
     items: [

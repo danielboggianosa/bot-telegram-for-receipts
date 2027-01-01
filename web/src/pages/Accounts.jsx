@@ -47,7 +47,7 @@ const Action = ({ icon, label, ...props }) => (
 );
 
 // Todas las tarjetas comparten estructura: título, monto, detalle y acciones al pie.
-function AccountCard({ account: a, names, statement: s, open, onView, onAdjust, onLimit, onToggle, onDates, onPay, onRename, onLoanPay }) {
+function AccountCard({ account: a, names, statement: s, onView, onAdjust, onLimit, onToggle, onDates, onPay, onRename, onLoanPay, onSchedule }) {
   const { tone, icon } = STYLES[a.kind];
   const { credit } = a;
   // Se redondea hacia abajo para no mostrar 100 % mientras quede línea disponible.
@@ -78,7 +78,7 @@ function AccountCard({ account: a, names, statement: s, open, onView, onAdjust, 
               <span>{loan.direction === 'borrowed' ? 'Pagado' : 'Te devolvieron'} {money(loan.paid, a.currency)} de {money(loan.principal, a.currency)} · {a.loan.with}</span>
               {!loan.settled && (loan.installmentsLeft || loan.nextDue) && <span>
                 {loan.installmentsLeft ? `Faltan ${loan.installmentsLeft} ${loan.installmentsLeft === 1 ? 'cuota' : 'cuotas'} de ${money(loan.installmentAmount, a.currency)}` : ''}
-                {loan.installmentsLeft && loan.nextDue ? ' · ' : ''}{loan.nextDue ? `próxima el ${dayMonth(loan.nextDue)}` : ''}
+                {loan.installmentsLeft && loan.nextDue ? ' · ' : ''}{loan.nextDue ? `próxima el ${dayMonth(loan.nextDue)}${loan.deferred ? ' (aplazada)' : ''}` : ''}
               </span>}
             </>
           ) : linked ? (
@@ -111,7 +111,8 @@ function AccountCard({ account: a, names, statement: s, open, onView, onAdjust, 
         )}
       </div>
       <footer>
-        <Action icon={open ? 'eye-slash' : 'list'} label={open ? 'Ocultar' : 'Movimientos'} aria-pressed={open} onClick={onView} />
+        <Action icon="list" label="Movimientos" onClick={onView} />
+        {loan && !a.archived && !loan.settled && <Action icon="calendar-days" label="Fecha" title="Cambiar la fecha de pago" onClick={onSchedule} />}
         {!a.archived && !loan && <Action icon="sliders" label="Ajustar" title="Ajustar saldo" onClick={onAdjust} />}
         {loan && !a.archived && !loan.settled && <Action icon="money-check-dollar" label={loan.direction === 'borrowed' ? 'Pagar' : 'Me pagó'}
           title={loan.direction === 'borrowed' ? 'Registrar un pago del préstamo' : 'Registrar lo que te devolvieron'} onClick={onLoanPay} />}
@@ -275,6 +276,22 @@ function LoanPaymentForm({ loan, accounts, onSave, onCancel }) {
   );
 }
 
+// Fecha de pago de un préstamo: el próximo (si te aplazaron) y el día habitual.
+function LoanScheduleForm({ loan, onSave, onCancel }) {
+  const submit = (event) => {
+    const values = formValues(event);
+    onSave({ nextPayment: values.nextPayment || null, dueDay: values.dueDay ? Number(values.dueDay) : null });
+  };
+  return (
+    <form className="grid" onSubmit={submit}>
+      <Field label="Próximo pago (si te lo aplazaron)"><input name="nextPayment" type="date" defaultValue={loan.loan.nextPayment || ''} /></Field>
+      <Field label="Día de pago habitual"><input name="dueDay" type="number" min="1" max="31" defaultValue={loan.loan.dueDay || ''} /></Field>
+      <p className="muted wide">La fecha del próximo pago vale solo hasta que lo registres; después vuelve el día habitual.</p>
+      <div className="actions"><button>Guardar</button><button type="button" className="link" onClick={onCancel}>Cancelar</button></div>
+    </form>
+  );
+}
+
 function CardDatesForm({ card, onSave, onCancel }) {
   const submit = (event) => {
     const values = formValues(event);
@@ -298,6 +315,7 @@ export default function Accounts({ month }) {
   const [limiting, setLimiting] = useState(null);
   const [lending, setLending] = useState(false);
   const [loanPaying, setLoanPaying] = useState(null);
+  const [scheduling, setScheduling] = useState(null);
   const [selectedId, setSelectedId] = useState('');
   const [kind, setKind] = useState('cash');
   const [creating, setCreating] = useState(false);
@@ -368,6 +386,11 @@ export default function Accounts({ month }) {
     setVersion((v) => v + 1);
     reload();
   });
+  const saveSchedule = (body) => run(async () => {
+    await api(`/loans/${scheduling._id}/schedule`, { method: 'PATCH', body });
+    setScheduling(null);
+    reload();
+  });
   const saveLimit = (body) => run(async () => {
     if (!body.sharesLimitWith && !(body.creditLimit > 0)) throw new Error('Escribe un número mayor que cero, por ejemplo 5000.00');
     await api(`/accounts/${limiting._id}`, { method: 'PATCH', body });
@@ -398,6 +421,16 @@ export default function Accounts({ month }) {
     await api(`/accounts/${a._id}`, { method: 'PATCH', body: { archived: !a.archived } });
     reload();
   });
+
+  // Los movimientos de una cuenta son una vista aparte.
+  if (selected) {
+    return (
+      <>
+        <button type="button" className="link back" onClick={() => setSelectedId('')}><Icon name="arrow-left" /> Volver a Cuentas</button>
+        <Statement key={`${selected._id}-${version}`} account={selected} accounts={accounts} month={month} />
+      </>
+    );
+  }
 
   return (
     <>
@@ -443,6 +476,10 @@ export default function Accounts({ month }) {
         {actionError}
         <LoanPaymentForm loan={loanPaying} accounts={accounts} onSave={payLoan} onCancel={() => setLoanPaying(null)} />
       </Modal>}
+      {scheduling && <Modal title={`Fecha de pago de ${scheduling.name}`} onClose={() => setScheduling(null)}>
+        {actionError}
+        <LoanScheduleForm loan={scheduling} onSave={saveSchedule} onCancel={() => setScheduling(null)} />
+      </Modal>}
       {limiting && <Modal title={`Línea de ${limiting.name}`} onClose={() => setLimiting(null)}>
         <LimitForm card={limiting} accounts={accounts} onSave={saveLimit} onCancel={() => setLimiting(null)} />
       </Modal>}
@@ -452,14 +489,13 @@ export default function Accounts({ month }) {
       {actionError}
       <section className="account-grid">
         {[...accounts].sort(byAmount).map((a) => (
-          <AccountCard key={a._id} account={a} statement={statements.get(a._id)} open={a._id === selectedId}
-            onPay={() => setPaying(a)} onDates={() => setDating(a)} onRename={() => setRenaming(a)} onLoanPay={() => setLoanPaying(a)}
-            onView={() => setSelectedId(a._id === selectedId ? '' : a._id)}
+          <AccountCard key={a._id} account={a} statement={statements.get(a._id)} 
+            onPay={() => setPaying(a)} onDates={() => setDating(a)} onRename={() => setRenaming(a)} onLoanPay={() => setLoanPaying(a)} onSchedule={() => setScheduling(a)}
+            onView={() => setSelectedId(a._id)}
             names={names} onAdjust={() => adjust(a)} onLimit={() => setLimiting(a)} onToggle={() => toggle(a)} />
         ))}
         {!accounts.length && <p className="muted">Todavía no hay cuentas. Usa «Nueva cuenta» para crear la primera.</p>}
       </section>
-      {selected && <Statement key={`${selected._id}-${version}`} account={selected} accounts={accounts} month={month} />}
     </>
   );
 }

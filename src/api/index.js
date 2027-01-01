@@ -23,7 +23,7 @@ const { processReceiptImage } = require('../services/receiptImage');
 const { loadOverview, reviewItems, markOutside } = require('../services/overview');
 const { loadGoals } = require('../services/goals');
 const { settleShared, openShared } = require('../services/shared');
-const { createLoan, payLoan } = require('../services/loans');
+const { createLoan, payLoan, rescheduleLoan } = require('../services/loans');
 const { previewStatement, importStatement } = require('../services/statements');
 const { loadCards, loadCashflow, loadNetWorth, runNotices } = require('../services/insights');
 const { merchantTotals, categoryByMonth } = require('../domain/insights');
@@ -125,6 +125,9 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
 
     // Préstamos: se crean como cuenta propia y se pagan con transferencias (más intereses como gasto o ingreso).
     api.post('/loans', async (req, res) => res.status(201).json(await createLoan(req.body)));
+    api.patch('/loans/:id/schedule', async (req, res) => res.json(await rescheduleLoan(req.params.id, {
+        nextPayment: req.body?.nextPayment || null, dueDay: req.body?.dueDay || null,
+    })));
     api.post('/loans/:id/payments', async (req, res) => res.status(201).json(await payLoan(req.params.id, {
         amount: req.body?.amount, interest: req.body?.interest ?? 0, date: req.body?.date || today(timezone), accountId: req.body?.accountId || null,
     })));

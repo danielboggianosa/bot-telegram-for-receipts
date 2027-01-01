@@ -88,7 +88,7 @@ function creditStatuses(accounts, balances, rates = () => null) {
  */
 function loanStatus(account, balance, transactions = [], today = null) {
     if (account.kind !== 'loan' || !account.loan) return null;
-    const { direction, principal, installments, installmentAmount, dueDay } = account.loan;
+    const { direction, principal, installments, installmentAmount, dueDay, nextPayment } = account.loan;
     const id = String(account._id);
     const pending = Math.max(0, direction === 'borrowed' ? -balance : balance);
     // Un pago va hacia la cuenta del préstamo si debes, o sale de ella si te devuelven.
@@ -102,8 +102,11 @@ function loanStatus(account, balance, transactions = [], today = null) {
         const thisMonth = dayOfMonth(month, dueDay);
         nextDue = thisMonth >= today ? thisMonth : dayOfMonth(nextMonth(month), dueDay);
     }
+    // Un aplazamiento manda sobre el día habitual mientras no haya pasado.
+    const deferred = Boolean(today && pending > 0 && nextPayment && nextPayment >= today);
+    if (deferred) nextDue = nextPayment;
     return {
-        direction, principal, pending, paid, payments: payments.length,
+        deferred, direction, principal, pending, paid, payments: payments.length,
         installments: installments || null, installmentAmount: installmentAmount || null,
         installmentsLeft: installmentAmount ? Math.ceil(pending / installmentAmount) : null,
         nextDue, settled: pending === 0,

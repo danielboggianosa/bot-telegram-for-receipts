@@ -88,7 +88,18 @@ async function payLoan(loanId, { amount, interest = 0, date, accountId }) {
             categoryId: category?._id || null, merchant: `Intereses de ${loan.name}`.slice(0, 200), note: '',
         }));
     }
+    // El aplazamiento era para este pago: desde aquí vuelve el día habitual.
+    if (loan.loan.nextPayment) await Account.updateOne({ _id: loan._id }, { 'loan.nextPayment': null });
     return created;
 }
 
-module.exports = { createLoan, payLoan };
+// Cambia cuándo toca pagar: el día habitual o solo el próximo pago (aplazamiento).
+async function rescheduleLoan(loanId, { nextPayment = null, dueDay = null }) {
+    const loan = await Account.findById(String(loanId)).lean();
+    check(loan && loan.kind === 'loan' && loan.loan, 'El préstamo no existe');
+    check(nextPayment === null || isDate(nextPayment), 'Fecha no válida');
+    check(dueDay === null || (Number.isInteger(dueDay) && dueDay >= 1 && dueDay <= 31), 'El día de pago debe estar entre 1 y 31');
+    return Account.findByIdAndUpdate(loan._id, { 'loan.nextPayment': nextPayment, 'loan.dueDay': dueDay }, { returnDocument: 'after', runValidators: true });
+}
+
+module.exports = { createLoan, payLoan, rescheduleLoan };
