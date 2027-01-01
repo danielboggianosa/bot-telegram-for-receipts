@@ -3,6 +3,13 @@
 // Las pruebas fallan si no coinciden. Usa 2.x.0 para funciones nuevas y 2.x.y para arreglos.
 export const CHANGELOG = [
   {
+    version: '2.18.1',
+    date: '2027-01-01',
+    items: [
+      'Las listas de movimientos se ordenan por el momento en que los registraste, lo último arriba. La fecha del gasto sigue decidiendo en qué mes o periodo aparece.',
+    ],
+  },
+  {
     version: '2.18.0',
     date: '2027-01-01',
     items: [

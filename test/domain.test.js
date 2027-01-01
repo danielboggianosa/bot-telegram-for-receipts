@@ -458,3 +458,13 @@ test('préstamos: un aplazamiento cambia el próximo pago hasta que pasa', () =>
     const later = loanStatus(loan, -60000, [], '2027-02-16');
     assert.deepEqual([later.nextDue, later.deferred], ['2027-02-28', false]);
 });
+
+test('estado de cuenta: la fecha decide el mes y el registro decide el orden', () => {
+    const { accountStatement } = require('../src/domain/finance');
+    const t = (_id, date, createdAt) => ({ _id, date, createdAt, type: 'expense', status: 'confirmed', accountId: 'b', amount: 100 });
+    const { entries } = accountStatement({ _id: 'b', initialBalance: 1000 }, [
+        t('viejo', '2026-12-20', '2026-12-20T10:00:00Z'), t('tarde', '2026-12-05', '2026-12-21T10:00:00Z'),
+        t('otroMes', '2026-11-30', '2026-12-22T10:00:00Z'),
+    ], '2026-12');
+    assert.deepEqual(entries.map((e) => [e._id, e.balance]), [['tarde', 700], ['viejo', 800]]);
+});

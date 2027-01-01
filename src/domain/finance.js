@@ -128,7 +128,8 @@ function accountStatement(account, transactions, month) {
     };
     const own = confirmed(live(transactions))
         .filter((t) => key(t.accountId) === id || key(t.toAccountId) === id)
-        .sort((a, b) => a.date.localeCompare(b.date) || new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
+        // Orden de registro: la fecha del movimiento solo decide en qué mes entra y desempata.
+        .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0) || a.date.localeCompare(b.date));
 
     const opening = own.filter((t) => t.date.slice(0, 7) < month)
         .reduce((total, t) => total + effect(t), account.initialBalance);

@@ -118,7 +118,7 @@ async function budget(ctx) {
 }
 
 async function latest(ctx) {
-    const list = await Transaction.find().sort({ date: -1, createdAt: -1 }).limit(5).lean();
+    const list = await Transaction.find().sort({ createdAt: -1, date: -1 }).limit(5).lean();
     if (!list.length) return ctx.reply('Aún no hay movimientos.');
     const names = await lookups();
     const rows = list.map((t, i) => `${i + 1}. ${shortLine(t, names)}${t.status === 'pending' ? ' ⏳' : ''}`);
@@ -129,7 +129,7 @@ async function latest(ctx) {
 async function pending(ctx) {
     const date = now();
     const [reviews, state, names] = await Promise.all([
-        Transaction.find({ status: 'pending' }).sort({ date: -1 }).limit(10).lean(), currentLines(date), lookups(),
+        Transaction.find({ status: 'pending' }).sort({ createdAt: -1, date: -1 }).limit(10).lean(), currentLines(date), lookups(),
     ]);
     const unpaid = unpaidRecurring(state);
     if (!reviews.length && !unpaid.length) return ctx.reply('🎉 No tienes nada pendiente.');

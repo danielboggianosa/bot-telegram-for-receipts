@@ -102,8 +102,8 @@ function buildOverview({ window, previous, today, currency, lines, transactions,
             .sort((a, b) => (b.spent / b.limit) - (a.spent / a.limit)),
         // Para filtrar el calendario por día.
         expenses: expenses.filter((t) => t.date >= window.start && t.date <= window.end)
-            // Por día y, dentro del día, lo último registrado primero.
-            .sort((a, b) => b.date.localeCompare(a.date) || new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
+            // Lo último registrado primero; la fecha del gasto solo desempata.
+            .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0) || b.date.localeCompare(a.date))
             .map((t) => ({ id: String(t._id || t.id || ''), date: t.date, amount: t.amount, merchant: t.merchant || '', note: t.note || '', categoryId: t.categoryId ? String(t.categoryId) : null, recurring: Boolean(t.recurringId) }))
     };
 }

@@ -189,12 +189,12 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
                 const cents = /^\d+([.,]\d{1,2})?$/.test(word) ? Math.round(Number(word.replace(',', '.')) * 100) : null;
                 return { $or: [{ merchant: text }, { note: text }, { 'shares.with': text }, ...(cents ? [{ amount: cents }] : [])] };
             });
-            return res.json(await Transaction.find({ $and: words }).sort({ date: -1, createdAt: -1 }).limit(300).lean());
+            return res.json(await Transaction.find({ $and: words }).sort({ createdAt: -1, date: -1 }).limit(300).lean());
         }
         const filter = req.query.status === 'pending'
             ? { status: 'pending' }
             : { date: { $regex: `^${monthOf(req)}` } };
-        const list = await Transaction.find(filter).sort({ date: -1, createdAt: -1 }).lean();
+        const list = await Transaction.find(filter).sort({ createdAt: -1, date: -1 }).lean();
         res.json(req.query.status === 'pending' ? list : await markOutside(list, today(timezone)));
     });
     api.post('/transactions', async (req, res) =>
