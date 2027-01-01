@@ -19,6 +19,8 @@ const Account = mongoose.model('Account', new Schema({
             installments: { type: Number, default: null, min: 1, max: 600 },
             installmentAmount: { type: Number, default: null, min: 1 },
             dueDay: { type: Number, default: null, min: 1, max: 31 },
+            // Fecha acordada para el próximo pago (un aplazamiento). Se borra al registrar un pago.
+            nextPayment: { type: String, default: null },
         }, { _id: false }),
         default: null,
     },
