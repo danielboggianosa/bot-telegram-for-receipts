@@ -3,6 +3,14 @@
 // Las pruebas fallan si no coinciden. Usa 2.x.0 para funciones nuevas y 2.x.y para arreglos.
 export const CHANGELOG = [
   {
+    version: '2.20.0',
+    date: '2027-01-01',
+    items: [
+      'Flechas junto al selector de periodo y de mes para retroceder o avanzar con un clic.',
+      'Corregido: en el detalle de un presupuesto, el gráfico contaba las otras categorías de los gastos divididos.',
+    ],
+  },
+  {
     version: '2.19.0',
     date: '2027-01-01',
     items: [
