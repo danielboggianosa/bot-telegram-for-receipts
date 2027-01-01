@@ -3,6 +3,14 @@
 // Las pruebas fallan si no coinciden. Usa 2.x.0 para funciones nuevas y 2.x.y para arreglos.
 export const CHANGELOG = [
   {
+    version: '2.21.0',
+    date: '2027-01-01',
+    items: [
+      'Al volver a una sección, los datos aparecen al instante y se actualizan por detrás.',
+      'Inicio y las consultas más usadas hacen menos esperas en el servidor.',
+    ],
+  },
+  {
     version: '2.20.0',
     date: '2027-01-01',
     items: [
