@@ -100,6 +100,18 @@ describe('pantallas del panel', () => {
     expect([...budgetPage.crashes, ...crashes]).toEqual([]);
   });
 
+  it('las flechas pasan al mes anterior y siguiente', async () => {
+    const { crashes, done } = await openPage('Movimientos');
+    const input = screen.getByLabelText('Mes');
+    const start = input.value;
+    fireEvent.click(screen.getByRole('button', { name: 'Mes anterior' }));
+    await waitFor(() => expect(screen.getByLabelText('Mes').value).not.toBe(start));
+    fireEvent.click(screen.getByRole('button', { name: 'Mes siguiente' }));
+    await waitFor(() => expect(screen.getByLabelText('Mes').value).toBe(start));
+    done();
+    expect(crashes).toEqual([]);
+  });
+
   it('el comprobante de un movimiento se ve con productos y totales', async () => {
     const { main, crashes, done } = await openPage('Movimientos');
     within(main).getAllByRole('button', { name: 'Comprobante' })[0].click();

@@ -669,3 +669,6 @@ button.app-version:hover, .sidebar nav button.app-version:hover { background: tr
 .back { margin-bottom: 0.75rem; }
 .category-total { margin-top: 0.75rem; }
 .category-total > span { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: 0.25rem; }
+.stepper { display: flex; align-items: center; gap: 0.25rem; min-width: 0; }
+.stepper button:disabled { opacity: 0.35; cursor: default; }
+@media (max-width: 767px) { .filters .stepper { flex: 1; } .stepper > :is(select, input) { flex: 1; min-width: 0; } }
