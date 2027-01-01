@@ -665,3 +665,4 @@ button.app-version:hover, .sidebar nav button.app-version:hover { background: tr
   .movements .c-merchant, .movements .c-detail { min-width: 6.5rem; }
   .movements .c-date, .movements .c-amount { white-space: nowrap; }
 }
+.link-payment { margin-bottom: 1rem; } .link-payment .row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; } .link-payment select { width: 100%; }

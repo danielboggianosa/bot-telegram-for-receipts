@@ -3,6 +3,7 @@ import AmountInput from '../AmountInput';
 import { amountToCents } from '../amount';
 import { api, byId, dayMonth, money, todayDate, useData } from '../lib';
 import { Bar, Field, Modal, NewButton, RowAction, Stat, Status, formValues, useAction } from '../ui';
+import LinkPayment from './LinkPayment';
 
 const STATUS = { paid: 'Pagado', due: 'Pendiente', review: 'Por revisar' };
 const toText = (cents) => (cents / 100).toFixed(2);
@@ -116,6 +117,7 @@ export default function Recurring({ month, period }) {
       {form && (
         <Modal title={form.kind === 'pay' ? `Pago de ${form.plan.name}` : form.plan._id ? 'Editar recurrente' : 'Nuevo recurrente'} onClose={close}>
           {formError}
+          {form.kind === 'pay' && <LinkPayment plan={form.plan} month={form.payMonth} onDone={() => { close(); reload(); }} />}
           {form.kind === 'pay'
             ? <PayForm plan={form.plan} month={form.payMonth} accounts={accounts} onCancel={close} onSave={(body) => send(`/recurring/${form.plan._id}/pay`, 'POST', body)} />
             : <PlanForm plan={form.plan} month={period ? todayDate().slice(0, 7) : month} accounts={accounts} categories={categories} onCancel={close}
