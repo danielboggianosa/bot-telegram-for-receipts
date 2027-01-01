@@ -80,6 +80,10 @@ const transactionSchema = new Schema({
 }, { timestamps: true });
 transactionSchema.index({ receiptId: 1 }, { unique: true, sparse: true });
 transactionSchema.index({ importKey: 1 }, { unique: true, sparse: true });
+// Consultas frecuentes: saldos (confirmados), pagos de recurrentes y listas por orden de registro.
+transactionSchema.index({ status: 1, createdAt: -1 });
+transactionSchema.index({ recurringId: 1 });
+transactionSchema.index({ createdAt: -1 });
 const Transaction = mongoose.model('Transaction', transactionSchema);
 
 // Compromiso mensual. No genera gastos: los pagos son movimientos vinculados a él.

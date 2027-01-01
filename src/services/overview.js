@@ -12,9 +12,8 @@ const monthWindow = (month) => ({ start: `${month}-01`, end: dayOfMonth(month, 3
 
 // Periodo de sueldo vigente o, si no se usan, el mes en curso; con el anterior para comparar.
 async function currentLines(date) {
-    const views = await loadViews(date);
+    const [views, plans] = await Promise.all([loadViews(date), Recurring.find().lean()]);
     const view = findPeriod(views, date);
-    const plans = await Recurring.find().lean();
     if (view) {
         const before = views[views.indexOf(view) - 1];
         const previous = before ? { start: before.start, end: before.end } : { start: addDays(view.start, -view.days), end: addDays(view.start, -1) };
@@ -64,8 +63,10 @@ async function reviewItems(date) {
 }
 
 async function loadOverview(date, currency) {
-    const state = await currentLines(date);
-    const review = await reviewItems(date);
+    // Las consultas independientes van a la vez: cada viaje a la base cuenta.
+    const [state, review, accounts, confirmed] = await Promise.all([
+        currentLines(date), reviewItems(date), Account.find().lean(), Transaction.find({ status: 'confirmed' }).lean(),
+    ]);
     const calendar = recurringItems(state).filter((i) => i.plan.currency === currency).map((i) => ({
         planId: i.id, categoryId: i.plan.categoryId ? String(i.plan.categoryId) : null, name: i.plan.name, accountId: i.plan.accountId || null, amount: i.status === 'paid' ? i.paid : i.plan.amount, date: i.due,
         status: i.status === 'paid' ? 'paid' : i.due < date ? 'overdue' : i.status,
@@ -73,7 +74,6 @@ async function loadOverview(date, currency) {
     const upcoming = calendar.filter((c) => c.status !== 'paid' && c.status !== 'review')
         .map((c) => ({ date: c.date < date ? date : c.date, amount: c.amount, categoryId: c.categoryId }));
     const overview = buildOverview({ ...state, today: date, currency, upcoming });
-    const [accounts, confirmed] = await Promise.all([Account.find().lean(), Transaction.find({ status: 'confirmed' }).lean()]);
     const at = { today: date, currency, daysLeft: overview.window.daysLeft };
     return {
         today: date,
