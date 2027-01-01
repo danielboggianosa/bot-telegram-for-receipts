@@ -14,7 +14,8 @@ const SIGNS = { expense: '−', income: '+', transfer: '', adjustment: '' };
 const LABELS = { ...TYPES, adjustment: 'Ajuste' };
 
 function Editor({ initial, accounts, categories, recurring, onSave, onCancel }) {
-  const [recurrent, setRecurrent] = useState(Boolean(initial?.recurringId));
+  // null: sin tocar la casilla de recurrente.
+  const [marked, setRecurrent] = useState(null);
   // '' decide por el nombre del comercio; 'new' fuerza uno nuevo; un id vincula a ese recurrente.
   const [planChoice, setPlanChoice] = useState(initial?.recurringId || '');
   const [choosing, setChoosing] = useState(false);
@@ -37,6 +38,9 @@ function Editor({ initial, accounts, categories, recurring, onSave, onCancel }) 
   const split = type !== 'transfer' && rows;
   const plans = recurring.filter((p) => p.currency === (accounts.find((a) => a._id === accountId)?.currency || currency));
   const sameName = plans.filter((p) => !p.endMonth && p.name.trim().toLowerCase() === merchant.trim().toLowerCase());
+  // Si el comercio es el de un recurrente, se marca solo como su pago (puedes desmarcarlo).
+  const matched = type === 'expense' && sameName.length === 1 && merchant.trim() !== (initial?.merchant || '').trim();
+  const recurrent = marked ?? (Boolean(initial?.recurringId) || matched);
   const linkedPlan = planChoice === 'new' ? null
     : plans.find((p) => p._id === planChoice) || (sameName.length === 1 ? sameName[0] : null);
   const incomplete = split && (total <= 0 || hasEmptyRows(rows) || unassigned(rows, total) !== 0);

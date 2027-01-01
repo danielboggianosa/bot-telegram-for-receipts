@@ -3,6 +3,14 @@
 // Las pruebas fallan si no coinciden. Usa 2.x.0 para funciones nuevas y 2.x.y para arreglos.
 export const CHANGELOG = [
   {
+    version: '2.17.0',
+    date: '2027-01-01',
+    items: [
+      '«Ya pagué» y «Registrar pago» ahora te dejan elegir un movimiento que ya registraste, para marcar el cobro como pagado sin duplicarlo.',
+      'Al escribir en un movimiento el mismo nombre de un recurrente, se marca solo como su pago.',
+    ],
+  },
+  {
     version: '2.16.2',
     date: '2026-12-27',
     items: [

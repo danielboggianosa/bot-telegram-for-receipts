@@ -52,6 +52,21 @@ describe('pantallas del panel', () => {
     expect(crashes).toEqual([]);
   });
 
+  it('un cobro se marca pagado con un gasto que ya estaba registrado', async () => {
+    const { main, crashes, done } = await openPage('Inicio');
+    fireEvent.click(within(main).getAllByRole('button', { name: 'Ya pagué' })[0]);
+    const dialog = await screen.findByRole('dialog');
+    const select = await within(dialog).findByLabelText('Gasto ya registrado').catch(() => null);
+    const direct = within(dialog).queryByRole('button', { name: 'Es este' });
+    if (direct) fireEvent.click(direct);
+    else fireEvent.change(select, { target: { value: select.options[1].value } });
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].method).toBe('PATCH');
+    expect(sent[0].body).toHaveProperty('recurringId');
+    done();
+    expect(crashes).toEqual([]);
+  });
+
   it('el comprobante de un movimiento se ve con productos y totales', async () => {
     const { main, crashes, done } = await openPage('Movimientos');
     within(main).getAllByRole('button', { name: 'Comprobante' })[0].click();

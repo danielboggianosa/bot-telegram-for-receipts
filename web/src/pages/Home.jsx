@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { api, byId, dayMonth, days, money, shortDate, useData } from '../lib';
 import DailyChart from './DailyChart';
-import { Bar, Icon, Stat, Status, useAction } from '../ui';
+import { Bar, Icon, Modal, Stat, Status, useAction } from '../ui';
+import LinkPayment from './LinkPayment';
 import { PeriodHeader } from './PayPeriod';
 import { GoalCard } from './Goals';
 import ReceiptUpload from './ReceiptUpload';
@@ -114,6 +115,7 @@ export default function Home({ currency, currentPeriod, goTo }) {
   const { data, error, reload } = useData([`/overview?currency=${currency}`, '/categories', '/goals', '/accounts', '/cards']);
   const [run, actionError] = useAction();
   // Apagado por defecto; se recuerda en este navegador.
+  const [paying, setPaying] = useState(null);
   const [countCards, setCountCards] = useState(() => localStorage.getItem('countCards') === '1');
   if (!data) return <Status error={error} />;
   const [overview, categories, { goals: allGoals }, accounts, cards] = data;
@@ -133,7 +135,15 @@ export default function Home({ currency, currentPeriod, goTo }) {
   const overdue = overview.calendar.filter((c) => c.status === 'overdue');
   const toReview = review.pending + review.noAccount + review.uncategorized;
 
-  const pay = (item) => globalThis.confirm(`¿Registrar hoy el pago de ${item.name} por ${show(item.amount)}?`) && run(async () => {
+  // «Ya pagué»: se elige el movimiento existente o se registra uno nuevo.
+  const pay = (item) => setPaying(item);
+  const paid = () => {
+    setPaying(null);
+    reload();
+  };
+  const register = () => run(async () => {
+    const item = paying;
+    setPaying(null);
     await api(`/recurring/${item.planId}/pay`, { method: 'POST', body: { date: overview.today, amount: item.amount, accountId: item.accountId } });
     reload();
   });
@@ -149,6 +159,15 @@ export default function Home({ currency, currentPeriod, goTo }) {
   return (
     <>
       {actionError}
+      {paying && (
+        <Modal title={`Pago de ${paying.name}`} onClose={() => setPaying(null)}>
+          <LinkPayment plan={{ _id: paying.planId, name: paying.name, amount: paying.amount, currency }} month={paying.date.slice(0, 7)} onDone={paid} />
+          <p className="muted">Si aún no está en Movimientos:</p>
+          <div className="actions">
+            <button type="button" onClick={register}>Registrar hoy {show(paying.amount)}</button>
+          </div>
+        </Modal>
+      )}
       <div className="page-tools no-print">
         <ReceiptUpload onDone={reload} onReview={() => goTo?.('Movimientos')} />
         <button type="button" className="secondary" onClick={exportPdf}><Icon name="file-pdf" /> Exportar PDF</button>
