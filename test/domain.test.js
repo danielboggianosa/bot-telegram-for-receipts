@@ -468,3 +468,15 @@ test('estado de cuenta: la fecha decide el mes y el registro decide el orden', (
     ], '2026-12');
     assert.deepEqual(entries.map((e) => [e._id, e.balance]), [['tarde', 700], ['viejo', 800]]);
 });
+
+test('presupuestos: el detalle trae los movimientos que suman, solo cuando se pide', () => {
+    const { budgetProgress } = require('../src/domain/finance');
+    const budgets = [{ _id: 'b', categoryId: 'c', currency: 'PEN', amount: 1000 }];
+    const list = [
+        { _id: '1', type: 'expense', status: 'confirmed', currency: 'PEN', date: '2026-12-02', amount: 300, categoryId: 'c' },
+        { _id: '2', type: 'expense', status: 'confirmed', currency: 'PEN', date: '2026-12-03', amount: 500, splits: [{ categoryId: 'c', amount: 200 }, { categoryId: 'x', amount: 300 }] },
+    ];
+    const [line] = budgetProgress(budgets, list, '2026-12', [], null, true);
+    assert.deepEqual([line.spent, line.movements.map((t) => t.amount).sort()], [500, [200, 300]]);
+    assert.equal(budgetProgress(budgets, list, '2026-12')[0].movements, undefined);
+});

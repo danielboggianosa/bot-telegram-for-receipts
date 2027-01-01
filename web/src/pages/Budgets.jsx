@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, byId, days, money, shortDate, toCents, todayDate, useData } from '../lib';
 import { Bar, Field, Icon, Modal, NewButton, RowAction, Status, formValues, useAction } from '../ui';
+import BudgetDetail from './BudgetDetail';
 import BudgetTotals from './BudgetTotals';
 import PeriodBudgets from './PeriodBudgets';
 import { PaydayModal } from './PayPeriod';
@@ -51,6 +52,10 @@ function DateBudgets({ month, goTo, reloadPeriods, showCurrent }) {
   const [runForm, formError] = useAction();
   // null: cerrado; {}: nuevo; un presupuesto: edición.
   const [form, setForm] = useState(null);
+  const [viewing, setViewing] = useState(null);
+  if (viewing) {
+    return <BudgetDetail path={`/budgets/movements?month=${month}&category=${viewing.categoryId || ''}&currency=${viewing.currency}&id=${viewing.id || ''}`} unit="ciclo" onBack={() => setViewing(null)} />;
+  }
   if (!data) return <Status error={error} />;
   const [budgets, categories, all, ...reports] = data;
   const outside = all.filter((b) => !budgets.some((line) => line.id === b._id));
@@ -99,6 +104,7 @@ function DateBudgets({ month, goTo, reloadPeriods, showCurrent }) {
                 <span>{money(b.spent, b.currency)} de {money(b.limit, b.currency)} · {b.remaining >= 0
                   ? `quedan ${money(b.remaining, b.currency)}` : `excedido en ${money(-b.remaining, b.currency)}`}</span>
                 <span className="row-actions">
+                  <RowAction icon="list" label={`Ver movimientos de ${name} (${b.currency})`} onClick={() => setViewing(b)} />
                   {b.id ? (
                     <>
                       <RowAction icon="pen" label={`Editar presupuesto de ${name} (${b.currency})`} onClick={() => open(b)} />

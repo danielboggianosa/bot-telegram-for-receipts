@@ -111,7 +111,7 @@ function AccountCard({ account: a, names, statement: s, onView, onAdjust, onLimi
         )}
       </div>
       <footer>
-        <Action icon="list" label="Movimientos" onClick={onView} />
+        {onView && <Action icon="list" label="Movimientos" onClick={onView} />}
         {loan && !a.archived && !loan.settled && <Action icon="calendar-days" label="Fecha" title="Cambiar la fecha de pago" onClick={onSchedule} />}
         {!a.archived && !loan && <Action icon="sliders" label="Ajustar" title="Ajustar saldo" onClick={onAdjust} />}
         {loan && !a.archived && !loan.settled && <Action icon="money-check-dollar" label={loan.direction === 'borrowed' ? 'Pagar' : 'Me pagó'}
@@ -422,19 +422,15 @@ export default function Accounts({ month }) {
     reload();
   });
 
-  // Los movimientos de una cuenta son una vista aparte.
-  if (selected) {
-    return (
-      <>
-        <button type="button" className="link back" onClick={() => setSelectedId('')}><Icon name="arrow-left" /> Volver a Cuentas</button>
-        <Statement key={`${selected._id}-${version}`} account={selected} accounts={accounts} month={month} />
-      </>
-    );
-  }
+  const card = (a, onView) => (
+    <AccountCard key={a._id} account={a} statement={statements.get(a._id)}
+      onPay={() => setPaying(a)} onDates={() => setDating(a)} onRename={() => setRenaming(a)} onLoanPay={() => setLoanPaying(a)} onSchedule={() => setScheduling(a)}
+      onView={onView} names={names} onAdjust={() => adjust(a)} onLimit={() => setLimiting(a)} onToggle={() => toggle(a)} />
+  );
 
   return (
     <>
-      <NewButton label="Nueva cuenta" onClick={open} />
+      {!selected && <NewButton label="Nueva cuenta" onClick={open} />}
       {creating && (
         <Modal title="Nueva cuenta" onClose={close}>
           {formError}
@@ -467,7 +463,7 @@ export default function Accounts({ month }) {
       {dating && <Modal title={`Fechas de ${dating.name}`} onClose={() => setDating(null)}>
         <CardDatesForm card={dating} onSave={saveDates} onCancel={() => setDating(null)} />
       </Modal>}
-      <div className="page-actions"><button type="button" className="secondary" onClick={() => setLending(true)}><Icon name="hand-holding-dollar" /> Nuevo préstamo</button></div>
+      {!selected && <div className="page-actions"><button type="button" className="secondary" onClick={() => setLending(true)}><Icon name="hand-holding-dollar" /> Nuevo préstamo</button></div>}
       {lending && <Modal title="Nuevo préstamo" onClose={() => setLending(false)}>
         {actionError}
         <LoanForm accounts={accounts} onSave={createLoan} onCancel={() => setLending(false)} />
@@ -487,15 +483,19 @@ export default function Accounts({ month }) {
         <EditForm account={renaming} onSave={rename} onCancel={() => setRenaming(null)} />
       </Modal>}
       {actionError}
-      <section className="account-grid">
-        {[...accounts].sort(byAmount).map((a) => (
-          <AccountCard key={a._id} account={a} statement={statements.get(a._id)} 
-            onPay={() => setPaying(a)} onDates={() => setDating(a)} onRename={() => setRenaming(a)} onLoanPay={() => setLoanPaying(a)} onSchedule={() => setScheduling(a)}
-            onView={() => setSelectedId(a._id)}
-            names={names} onAdjust={() => adjust(a)} onLimit={() => setLimiting(a)} onToggle={() => toggle(a)} />
-        ))}
-        {!accounts.length && <p className="muted">Todavía no hay cuentas. Usa «Nueva cuenta» para crear la primera.</p>}
-      </section>
+      {selected ? (
+        // Una cuenta en su propia vista: sus datos, los gráficos y los movimientos.
+        <>
+          <button type="button" className="link back" onClick={() => setSelectedId('')}><Icon name="arrow-left" /> Volver a Cuentas</button>
+          <section className="account-grid">{card(selected)}</section>
+          <Statement key={`${selected._id}-${version}`} account={selected} accounts={accounts} month={month} />
+        </>
+      ) : (
+        <section className="account-grid">
+          {[...accounts].sort(byAmount).map((a) => card(a, () => setSelectedId(a._id)))}
+          {!accounts.length && <p className="muted">Todavía no hay cuentas. Usa «Nueva cuenta» para crear la primera.</p>}
+        </section>
+      )}
     </>
   );
 }

@@ -99,6 +99,18 @@ function periodRoutes(api, { timezone, inTurn }) {
         return res.json({ period: summary(view), lines: periodProgress(view, transactions, plans) });
     });
 
+    // Una línea de presupuesto con los movimientos que la componen.
+    api.get('/periods/:id/movements', async (req, res) => {
+        const view = (await loadViews(now())).find((v) => v.id === req.params.id);
+        if (!view) return found(res, null);
+        const [transactions, plans] = await Promise.all([
+            Transaction.find({ date: { $gte: `${view.start.slice(0, 7)}-01` } }).lean(), Recurring.find().lean(),
+        ]);
+        const line = periodProgress(view, transactions, plans, true)
+            .find((l) => String(l.categoryId || '') === String(req.query.category || '') && l.currency === req.query.currency);
+        return found(res, line && { line, window: { start: view.start, end: view.end } });
+    });
+
     // Presupuestos de un periodo. Los periodos siguientes copian los del anterior al crearse.
     const budgetData = async (body) => {
         const { categoryId, currency, amount } = body || {};

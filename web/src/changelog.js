@@ -3,9 +3,11 @@
 // Las pruebas fallan si no coinciden. Usa 2.x.0 para funciones nuevas y 2.x.y para arreglos.
 export const CHANGELOG = [
   {
-    version: '2.18.1',
+    version: '2.19.0',
     date: '2027-01-01',
     items: [
+      'Cada presupuesto tiene su propia vista (botón «Ver movimientos»): resumen, gasto por día y la lista de lo que suma.',
+      'El detalle de una cuenta muestra sus datos y acciones, el gasto por día, el gasto por categoría y sus movimientos.',
       'Las listas de movimientos se ordenan por el momento en que los registraste, lo último arriba. La fecha del gasto sigue decidiendo en qué mes o periodo aparece.',
     ],
   },

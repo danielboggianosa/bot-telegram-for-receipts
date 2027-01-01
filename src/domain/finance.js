@@ -156,26 +156,30 @@ const inWindow = (date, { start, end }) => date >= start && date <= end;
 const planIdsOf = (charges) => charges.map((c) => String(c.plan._id));
 
 // Completa una línea con sus cobros recurrentes y lo gastado. `expenses` ya viene filtrado por fechas y moneda.
-function settleLine(line, charges, expenses) {
+function settleLine(line, charges, expenses, detail = false) {
     const recurring = charges.reduce((total, c) => total + c.plan.amount, 0);
     const planIds = planIdsOf(charges);
     // Sin categoría solo cuentan los pagos de sus recurrentes, no cualquier gasto sin clasificar.
-    const spent = sum(line.categoryId
+    const counted = line.categoryId
         ? byCategoryParts(expenses).filter((t) => key(t.categoryId) === line.categoryId)
-        : expenses.filter((t) => !t.categoryId && !t.splits?.length && planIds.includes(key(t.recurringId))));
+        : expenses.filter((t) => !t.categoryId && !t.splits?.length && planIds.includes(key(t.recurringId)));
+    const spent = sum(counted);
 
     const limit = line.base + recurring;
     let level = budgetLevel(spent, limit);
     // Pagar exactamente un recurrente es lo esperado: sin presupuesto propio no se advierte.
     if (!line.id && level === 'warning') level = 'ok';
-    return { ...line, recurring, recurringNames: charges.map((c) => c.plan.name), limit, spent, remaining: limit - spent, level };
+    const result = { ...line, recurring, recurringNames: charges.map((c) => c.plan.name), limit, spent, remaining: limit - spent, level };
+    // Los movimientos que suman en la línea, con lo que cuenta cada uno (solo para la vista de detalle).
+    if (detail) result.movements = [...counted].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0) || b.date.localeCompare(a.date));
+    return result;
 }
 
 const recurringLine = (categoryId, currency) => ({ id: null, categoryId: key(categoryId), currency, base: 0, cycle: null, charges: [] });
 
 // Avance de un periodo de sueldo (ver period.js): sus presupuestos más los recurrentes que se cobran en él.
 // Lo que ya se pagó antes de empezar el periodo no se vuelve a proyectar.
-function periodProgress(view, transactions, plans = []) {
+function periodProgress(view, transactions, plans = [], detail = false) {
     const expenses = forSpending(live(transactions))
         .filter((t) => t.type === 'expense' && inWindow(t.date, { start: view.start, end: view.countEnd }));
     const lines = new Map(view.budgets.map((b) => [lineKey(b.categoryId, b.currency), {
@@ -189,13 +193,13 @@ function periodProgress(view, transactions, plans = []) {
         lines.get(id).charges.push(charge);
     }
     return [...lines.values()].map(({ charges, ...line }) =>
-        settleLine(line, charges, expenses.filter((t) => t.currency === line.currency)));
+        settleLine(line, charges, expenses.filter((t) => t.currency === line.currency), detail));
 }
 
 // Lo proyectado de cada categoría y moneda es su presupuesto vigente más los recurrentes de su ciclo.
 // Cada presupuesto usa su propio ciclo. Lo que va aparte como "solo recurrentes" (sin `id`) usa el mes calendario.
 // `reference` es la fecha que elige el ciclo cuando cae dentro del mes pedido (normalmente, hoy).
-function budgetProgress(budgets, transactions, month, plans = [], reference = null) {
+function budgetProgress(budgets, transactions, month, plans = [], reference = null, detail = false) {
     const allExpenses = forSpending(live(transactions)).filter((t) => t.type === 'expense');
     const calendar = { start: `${month}-01`, end: dayOfMonth(month, 31) };
     const ownBudgets = (id) => budgets.filter((b) => lineKey(b.categoryId, b.currency) === id);
@@ -244,7 +248,7 @@ function budgetProgress(budgets, transactions, month, plans = [], reference = nu
         if (sharesMonth) {
             expenses = expenses.filter((t) => planIds.includes(key(t.recurringId)) && goesApart(id, t.date));
         }
-        return settleLine({ ...line, outsideCycle: Boolean(sharesMonth) }, charges, expenses);
+        return settleLine({ ...line, outsideCycle: Boolean(sharesMonth) }, charges, expenses, detail);
     });
 }
 

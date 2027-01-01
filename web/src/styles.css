@@ -667,3 +667,5 @@ button.app-version:hover, .sidebar nav button.app-version:hover { background: tr
 }
 .link-payment { margin-bottom: 1rem; } .link-payment .row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; } .link-payment select { width: 100%; }
 .back { margin-bottom: 0.75rem; }
+.category-total { margin-top: 0.75rem; }
+.category-total > span { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: 0.25rem; }

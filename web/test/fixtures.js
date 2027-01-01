@@ -75,6 +75,15 @@ export const routes = {
     rows: [{ date: '2026-11-03', description: 'MERCADO DOS', amount: -1000, importKey: 'a'.repeat(32), status: 'new', categoryId: 'c0' }],
   }),
   '/cards': () => [],
+  '/budgets/movements': () => ({
+    line: { id: 'b1', categoryId: 'c0', currency: 'PEN', base: 90000, limit: 90000, spent: 4550, remaining: 85450, recurring: 0, recurringNames: [], level: 'ok',
+      movements: transactions.filter((t) => t.categoryId === 'c0' && !t.historical) },
+    window: { start: d(1), end: d(28) },
+  }),
+  ...Object.fromEntries(accounts.map((a) => [`/accounts/${a._id}/statement`, () => ({
+    opening: 100000, inflow: 0, outflow: 6750, closing: 93250,
+    entries: transactions.slice(1, 3).map((t) => ({ ...t, change: -t.amount, balance: 93250 })),
+  })])),
   '/periods': () => [],
   '/goals': () => {
     const window = { start: d(1), end: d(28), period: false };
