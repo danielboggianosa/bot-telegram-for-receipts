@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import App, { PAGE_NAMES } from '../src/App';
 import { missing, sent } from './setup';
@@ -78,6 +78,26 @@ describe('pantallas del panel', () => {
     expect(sent[0]).toMatchObject({ method: 'PATCH', path: '/loans/a4/schedule', body: { nextPayment: '2027-02-15', dueDay: 5 } });
     done();
     expect(crashes).toEqual([]);
+  });
+
+  it('un presupuesto y una cuenta abren su detalle con gráfico y movimientos', async () => {
+    const budgetPage = await openPage('Presupuestos');
+    fireEvent.click(within(budgetPage.main).getAllByRole('button', { name: /Ver movimientos de Comida/ })[0]);
+    expect(await within(budgetPage.main).findByRole('heading', { name: /Movimientos \(1\)/ })).toBeTruthy();
+    expect(within(budgetPage.main).getByRole('heading', { name: 'Gastos por día' })).toBeTruthy();
+    budgetPage.done();
+    cleanup();
+
+    const { main, crashes, done } = await openPage('Cuentas');
+    const card = within(main).getByRole('heading', { name: 'BCP Ahorros' }).closest('article');
+    fireEvent.click(within(card).getByRole('button', { name: /Movimientos/ }));
+    expect(await within(main).findByRole('heading', { name: 'Gasto por categoría' })).toBeTruthy();
+    expect(within(main).getByRole('heading', { name: 'Gastos por día' })).toBeTruthy();
+    // Las acciones de la cuenta siguen disponibles en su detalle.
+    fireEvent.click(within(main).getByRole('button', { name: /Editar/ }));
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+    done();
+    expect([...budgetPage.crashes, ...crashes]).toEqual([]);
   });
 
   it('el comprobante de un movimiento se ve con productos y totales', async () => {

@@ -25,10 +25,10 @@ function withoutRecurring(day) {
   return { ...day, total: day.total - (day.recurring || 0), categories };
 }
 
-export default function DailyChart({ daily: allDays, names, currency, unit }) {
+export default function DailyChart({ daily: allDays, names, currency, unit, skipRecurring = true }) {
   const [categoryId, setCategoryId] = useState('all');
   const [active, setActive] = useState(null);
-  const [hideRecurring, setHideRecurring] = useState(true);
+  const [hideRecurring, setHideRecurring] = useState(skipRecurring);
   const recurringTotal = allDays.reduce((a, d) => a + (d.recurring || 0), 0);
   const hiding = hideRecurring && recurringTotal > 0;
   const daily = hiding ? allDays.map(withoutRecurring) : allDays;

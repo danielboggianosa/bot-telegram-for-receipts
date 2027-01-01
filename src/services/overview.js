@@ -53,7 +53,7 @@ async function reviewItems(date) {
     const others = await Category.findOne({ name: 'Otros', kind: 'expense' }).lean();
     const recent = { type: 'expense', status: 'confirmed', date: { $gte: since } };
     const [pending, noAccount, uncategorized] = await Promise.all([
-        Transaction.find({ status: 'pending' }).sort({ date: -1, createdAt: -1 }).lean(),
+        Transaction.find({ status: 'pending' }).sort({ createdAt: -1, date: -1 }).lean(),
         Transaction.find({ ...recent, accountId: null }).sort({ date: -1, createdAt: -1 }).lean(),
         Transaction.find({
             ...recent,

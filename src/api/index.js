@@ -14,7 +14,7 @@ const { readImage } = require('../services/storage');
 const { accountBalances, accountStatement, creditStatuses, loanStatus, budgetProgress, analyze } = require('../domain/finance');
 const { loadRates } = require('../services/rates');
 const { CURRENCIES } = require('../domain/money');
-const { isMonth, isDate, today, addMonths, lastMonths } = require('../domain/dates');
+const { isMonth, isDate, today, addMonths, lastMonths, addDays } = require('../domain/dates');
 const { periodsOverlap, countdown } = require('../domain/cycle');
 const { ValidationError, check } = require('../domain/validation');
 const { createTransaction, updateTransaction, FIELDS } = require('../services/transactions');
@@ -189,12 +189,12 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
                 const cents = /^\d+([.,]\d{1,2})?$/.test(word) ? Math.round(Number(word.replace(',', '.')) * 100) : null;
                 return { $or: [{ merchant: text }, { note: text }, { 'shares.with': text }, ...(cents ? [{ amount: cents }] : [])] };
             });
-            return res.json(await Transaction.find({ $and: words }).sort({ date: -1, createdAt: -1 }).limit(300).lean());
+            return res.json(await Transaction.find({ $and: words }).sort({ createdAt: -1, date: -1 }).limit(300).lean());
         }
         const filter = req.query.status === 'pending'
             ? { status: 'pending' }
             : { date: { $regex: `^${monthOf(req)}` } };
-        const list = await Transaction.find(filter).sort({ date: -1, createdAt: -1 }).lean();
+        const list = await Transaction.find(filter).sort({ createdAt: -1, date: -1 }).lean();
         res.json(req.query.status === 'pending' ? list : await markOutside(list, today(timezone)));
     });
     api.post('/transactions', async (req, res) =>
@@ -320,6 +320,18 @@ function createApp({ panelToken, timezone, backupDir = 'backups', cloud = false,
         ]);
         res.json(budgetProgress(budgets, transactions, month, plans, now)
             .map((line) => (line.cycle ? { ...line, cycle: { ...line.cycle, ...countdown(line.cycle, now) } } : line)));
+    });
+    api.get('/budgets/movements', async (req, res) => {
+        const month = monthOf(req);
+        const range = { $gte: `${addMonths(month, -1)}-01`, $lte: `${addMonths(month, 1)}-31` };
+        const [budgets, transactions, plans] = await Promise.all([
+            Budget.find().lean(), Transaction.find({ date: range }).lean(), Recurring.find().lean(),
+        ]);
+        const line = budgetProgress(budgets, transactions, month, plans, today(timezone), true)
+            .find((l) => String(l.categoryId || '') === String(req.query.category || '') && l.currency === req.query.currency
+                && String(l.id || '') === String(req.query.id || ''));
+        const window = line?.cycle || { start: `${month}-01`, end: addDays(`${addMonths(month, 1)}-01`, -1) };
+        return found(res, line && { line, window: { start: window.start, end: window.end } });
     });
     const checkBudget = async (body) => {
         const { categoryId, currency, amount } = body || {};

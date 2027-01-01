@@ -1,5 +1,7 @@
 import { byId, money, useData } from '../lib';
-import { CategoryCell, Status } from '../ui';
+import { Bar, CategoryCell, Status } from '../ui';
+import DailyChart from './DailyChart';
+import { byDay } from './daily';
 
 export default function Statement({ account, accounts, month }) {
   const { data, error } = useData([`/accounts/${account._id}/statement?month=${month}`, '/categories']);
@@ -17,7 +19,28 @@ export default function Statement({ account, accounts, month }) {
       : `Transferencia a ${names.get(t.toAccountId)?.name || 'otra cuenta'}`;
   };
 
+  // Gastos cargados a esta cuenta; las transferencias no son gasto.
+  const expenses = statement.entries.filter((t) => t.type === 'expense' && t.change < 0);
+  const [year, number] = month.split('-').map(Number);
+  const daily = byDay(expenses, { start: `${month}-01`, end: new Date(Date.UTC(year, number, 0)).toISOString().slice(0, 10) });
+  const totals = new Map();
+  for (const day of daily) for (const [id, cents] of Object.entries(day.categories)) totals.set(id, (totals.get(id) || 0) + cents);
+  const byCategory = [...totals].sort((a, b) => b[1] - a[1]);
+
   return (
+    <>
+    <DailyChart daily={daily} names={categoryNames} currency={account.currency} unit="mes" skipRecurring={false} />
+    {byCategory.length > 0 && (
+      <section className="card">
+        <h2>Gasto por categoría</h2>
+        {byCategory.map(([id, cents]) => (
+          <div className="category-total" key={id}>
+            <span>{categoryNames.get(id)?.name || 'Sin categoría'} <b>{show(cents)}</b></span>
+            <Bar value={cents} max={byCategory[0][1]} level="ok" />
+          </div>
+        ))}
+      </section>
+    )}
     <section className="card">
       <h2>{account.name} · movimientos de {month}</h2>
       <p>Saldo al empezar el mes <b>{show(statement.opening)}</b> · Entradas <b>{show(statement.inflow)}</b> · Salidas <b>{show(statement.outflow)}</b> · Saldo al cierre <b>{show(statement.closing)}</b></p>
@@ -35,5 +58,6 @@ export default function Statement({ account, accounts, month }) {
         </table></div>
       )}
     </section>
+    </>
   );
 }

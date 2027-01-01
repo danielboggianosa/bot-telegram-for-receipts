@@ -458,3 +458,25 @@ test('préstamos: un aplazamiento cambia el próximo pago hasta que pasa', () =>
     const later = loanStatus(loan, -60000, [], '2027-02-16');
     assert.deepEqual([later.nextDue, later.deferred], ['2027-02-28', false]);
 });
+
+test('estado de cuenta: la fecha decide el mes y el registro decide el orden', () => {
+    const { accountStatement } = require('../src/domain/finance');
+    const t = (_id, date, createdAt) => ({ _id, date, createdAt, type: 'expense', status: 'confirmed', accountId: 'b', amount: 100 });
+    const { entries } = accountStatement({ _id: 'b', initialBalance: 1000 }, [
+        t('viejo', '2026-12-20', '2026-12-20T10:00:00Z'), t('tarde', '2026-12-05', '2026-12-21T10:00:00Z'),
+        t('otroMes', '2026-11-30', '2026-12-22T10:00:00Z'),
+    ], '2026-12');
+    assert.deepEqual(entries.map((e) => [e._id, e.balance]), [['tarde', 700], ['viejo', 800]]);
+});
+
+test('presupuestos: el detalle trae los movimientos que suman, solo cuando se pide', () => {
+    const { budgetProgress } = require('../src/domain/finance');
+    const budgets = [{ _id: 'b', categoryId: 'c', currency: 'PEN', amount: 1000 }];
+    const list = [
+        { _id: '1', type: 'expense', status: 'confirmed', currency: 'PEN', date: '2026-12-02', amount: 300, categoryId: 'c' },
+        { _id: '2', type: 'expense', status: 'confirmed', currency: 'PEN', date: '2026-12-03', amount: 500, splits: [{ categoryId: 'c', amount: 200 }, { categoryId: 'x', amount: 300 }] },
+    ];
+    const [line] = budgetProgress(budgets, list, '2026-12', [], null, true);
+    assert.deepEqual([line.spent, line.movements.map((t) => t.amount).sort()], [500, [200, 300]]);
+    assert.equal(budgetProgress(budgets, list, '2026-12')[0].movements, undefined);
+});

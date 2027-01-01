@@ -3,6 +3,7 @@ import AmountInput from '../AmountInput';
 import { amountToCents } from '../amount';
 import { api, byId, dayMonth, money, useData } from '../lib';
 import { Bar, Field, Icon, Modal, NewButton, RowAction, Status, formValues, useAction } from '../ui';
+import BudgetDetail from './BudgetDetail';
 import BudgetTotals from './BudgetTotals';
 import { PaydayModal, PeriodHeader, PeriodModal } from './PayPeriod';
 
@@ -43,6 +44,10 @@ export default function PeriodBudgets({ period, goTo, reloadPeriods, showCurrent
   const [runForm, formError] = useAction();
   // null: cerrado; { kind: 'budget' | 'payday' | 'period', budget }
   const [modal, setModal] = useState(null);
+  const [viewing, setViewing] = useState(null);
+  if (viewing) {
+    return <BudgetDetail path={`/periods/${period.id}/movements?category=${viewing.categoryId || ''}&currency=${viewing.currency}`} unit="periodo" onBack={() => setViewing(null)} />;
+  }
   if (!data) return <Status error={error} />;
   const [{ lines }, categories, ...reports] = data;
   const names = byId(categories);
@@ -95,6 +100,7 @@ export default function PeriodBudgets({ period, goTo, reloadPeriods, showCurrent
                 <span>{money(b.spent, b.currency)} de {money(b.limit, b.currency)} · {b.remaining >= 0
                   ? `quedan ${money(b.remaining, b.currency)}` : `excedido en ${money(-b.remaining, b.currency)}`}</span>
                 <span className="row-actions">
+                  <RowAction icon="list" label={`Ver movimientos de ${name} (${b.currency})`} onClick={() => setViewing(b)} />
                   {b.id ? (
                     <>
                       <RowAction icon="pen" label={`Editar presupuesto de ${name} (${b.currency})`} onClick={() => open('budget', b)} />
