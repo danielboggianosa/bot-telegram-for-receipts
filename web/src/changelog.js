@@ -7,6 +7,7 @@ export const CHANGELOG = [
     date: '2027-01-01',
     items: [
       'Flechas junto al selector de periodo y de mes para retroceder o avanzar con un clic.',
+      'Corregido: en el detalle de un presupuesto, el gráfico contaba las otras categorías de los gastos divididos.',
     ],
   },
   {

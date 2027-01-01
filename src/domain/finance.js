@@ -171,7 +171,8 @@ function settleLine(line, charges, expenses, detail = false) {
     if (!line.id && level === 'warning') level = 'ok';
     const result = { ...line, recurring, recurringNames: charges.map((c) => c.plan.name), limit, spent, remaining: limit - spent, level };
     // Los movimientos que suman en la línea, con lo que cuenta cada uno (solo para la vista de detalle).
-    if (detail) result.movements = [...counted].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0) || b.date.localeCompare(a.date));
+    // Cada parte de un gasto dividido va sola: sin `splits`, para no volver a contar las otras categorías.
+    if (detail) result.movements = counted.map(({ splits, ...t }) => t).sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0) || b.date.localeCompare(a.date));
     return result;
 }
 

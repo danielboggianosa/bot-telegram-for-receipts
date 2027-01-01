@@ -478,5 +478,7 @@ test('presupuestos: el detalle trae los movimientos que suman, solo cuando se pi
     ];
     const [line] = budgetProgress(budgets, list, '2026-12', [], null, true);
     assert.deepEqual([line.spent, line.movements.map((t) => t.amount).sort()], [500, [200, 300]]);
+    // La parte de un gasto dividido no arrastra las demás categorías al gráfico.
+    assert.ok(line.movements.every((t) => !t.splits && t.categoryId === 'c'));
     assert.equal(budgetProgress(budgets, list, '2026-12')[0].movements, undefined);
 });
