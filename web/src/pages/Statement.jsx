@@ -1,10 +1,12 @@
 import { byId, money, useData } from '../lib';
 import { Bar, CategoryCell, Status } from '../ui';
+import { useSort } from '../sort';
 import DailyChart from './DailyChart';
 import { byDay } from './daily';
 
 export default function Statement({ account, accounts, month }) {
   const { data, error } = useData([`/accounts/${account._id}/statement?month=${month}`, '/categories']);
+  const sort = useSort();
   if (!data) return <Status error={error} />;
   const [statement, categories] = data;
   const names = byId(accounts);
@@ -27,6 +29,14 @@ export default function Statement({ account, accounts, month }) {
   for (const day of daily) for (const [id, cents] of Object.entries(day.categories)) totals.set(id, (totals.get(id) || 0) + cents);
   const byCategory = [...totals].sort((a, b) => b[1] - a[1]);
 
+  const columns = {
+    date: ['Fecha', (t) => t.date],
+    detail: ['Detalle', describe],
+    category: ['Categoría', (t) => categoryNames.get(t.categoryId)?.name],
+    amount: ['Monto', (t) => t.change, 'num'],
+    balance: ['Saldo', (t) => t.balance, 'num'],
+  };
+
   return (
     <>
     <DailyChart daily={daily} names={categoryNames} currency={account.currency} unit="mes" skipRecurring={false} />
@@ -45,9 +55,9 @@ export default function Statement({ account, accounts, month }) {
       <h2>{account.name} · movimientos de {month}</h2>
       <p>Saldo al empezar el mes <b>{show(statement.opening)}</b> · Entradas <b>{show(statement.inflow)}</b> · Salidas <b>{show(statement.outflow)}</b> · Saldo al cierre <b>{show(statement.closing)}</b></p>
       {!statement.entries.length ? <p className="muted">No hay movimientos confirmados este mes. Puedes cambiar el mes arriba.</p> : (
-        <div className="scroll"><table className="cards statement">
-          <thead><tr><th>Fecha</th><th>Detalle</th><th>Categoría</th><th className="num">Monto</th><th className="num">Saldo</th></tr></thead>
-          <tbody>{statement.entries.map((t) => (
+        <>{sort.select(columns)}<div className="scroll"><table className="cards statement">
+          <thead><tr>{sort.heads(columns)}</tr></thead>
+          <tbody>{sort.rows(statement.entries, columns).map((t) => (
             <tr key={t._id}>
               <td className="c-date">{t.date}</td><td className="c-detail">{describe(t)}</td>
               <td className="c-category"><CategoryCell transaction={t} names={categoryNames} /></td>
@@ -55,7 +65,7 @@ export default function Statement({ account, accounts, month }) {
               <td className="num c-balance">{show(t.balance)}</td>
             </tr>
           ))}</tbody>
-        </table></div>
+        </table></div></>
       )}
     </section>
     </>

@@ -3,6 +3,22 @@
 // Las pruebas fallan si no coinciden. Usa 2.x.0 para funciones nuevas y 2.x.y para arreglos.
 export const CHANGELOG = [
   {
+    version: '2.22.0',
+    date: '2027-01-01',
+    items: [
+      'Las tablas se ordenan tocando el título de una columna: de menor a mayor, de mayor a menor y de vuelta al orden original.',
+      'En el teléfono, las listas tienen un selector «Ordenar».',
+    ],
+  },
+  {
+    version: '2.21.1',
+    date: '2027-01-01',
+    items: [
+      'En computadora, la tarjeta de detalles de una cuenta se muestra a lo ancho.',
+      'Las tarjetas de cuentas ya no aparecen todas resaltadas.',
+    ],
+  },
+  {
     version: '2.21.0',
     date: '2027-01-01',
     items: [

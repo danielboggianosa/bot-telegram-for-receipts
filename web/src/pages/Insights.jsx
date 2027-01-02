@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { byId, dayMonth, money, todayDate, useData } from '../lib';
 import { Bar, Status } from '../ui';
+import { useSort } from '../sort';
 
 const monthName = (month) => new Intl.DateTimeFormat('es-PE', { month: 'short', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`));
 
@@ -14,11 +15,18 @@ function Change({ last, average, show }) {
 
 // Lo que se puede saber de los comprobantes: productos, formas de pago y dónde está más barato.
 function ReceiptInsights({ currency, from, to, show }) {
+  const sort = useSort();
   const { data, error } = useData([`/insights/receipts?currency=${currency}&from=${from}&to=${to}`]);
   if (!data) return <Status error={error} />;
   const [r] = data;
   const topProduct = r.products[0]?.total || 0;
   const topPayment = r.payments[0]?.total || 0;
+  const columns = {
+    name: ['Producto', (p) => p.name],
+    cheapest: ['Más barato', (p) => p.cheapest.last],
+    priciest: ['Más caro', (p) => p.priciest.last],
+    difference: ['Diferencia', (p) => p.difference, 'num'],
+  };
   return (
     <>
       <section className="card">
@@ -52,8 +60,8 @@ function ReceiptInsights({ currency, from, to, show }) {
         {!r.compare.length && <p className="muted">Todavía no hay productos comprados en más de una tienda.</p>}
         {r.compare.length > 0 && (
           <div className="scroll"><table>
-            <thead><tr><th>Producto</th><th>Más barato</th><th>Más caro</th><th className="num">Diferencia</th></tr></thead>
-            <tbody>{r.compare.map((p) => (
+            <thead><tr>{sort.heads(columns)}</tr></thead>
+            <tbody>{sort.rows(r.compare, columns).map((p) => (
               <tr key={p.name}>
                 <td><b>{p.name}</b></td>
                 <td>{p.cheapest.store} · {show(p.cheapest.last)}</td>
@@ -72,12 +80,18 @@ export default function Insights({ currency }) {
   const year = todayDate().slice(0, 4);
   const [from, setFrom] = useState(`${year}-01-01`);
   const [to, setTo] = useState(todayDate());
+  const sort = useSort();
   const { data, error } = useData([`/insights?currency=${currency}&from=${from}&to=${to}`, '/categories']);
   if (!data) return <Status error={error} />;
   const [insights, categories] = data;
   const names = byId(categories);
   const show = (cents) => money(cents, currency);
   const topMerchant = insights.merchants[0]?.total || 0;
+  const columns = {
+    name: ['Categoría', (c) => names.get(c.categoryId)?.name || 'Sin categoría'],
+    ...Object.fromEntries(insights.months.map((m) => [m, [monthName(m), (c) => c.months[m] || null]])),
+    change: ['vs. promedio', (c) => (c.average ? (c.last - c.average) / c.average : null)],
+  };
 
   return (
     <>
@@ -103,9 +117,9 @@ export default function Insights({ currency }) {
         <p className="muted">La última columna compara este mes con el promedio de los cinco anteriores.</p>
         <div className="scroll">
           <table className="compare">
-            <thead><tr><th>Categoría</th>{insights.months.map((m) => <th key={m}>{monthName(m)}</th>)}<th>vs. promedio</th></tr></thead>
+            <thead><tr>{sort.heads(columns)}</tr></thead>
             <tbody>
-              {insights.categories.map((c) => (
+              {sort.rows(insights.categories, columns).map((c) => (
                 <tr key={c.categoryId || 'none'}>
                   <td><b>{names.get(c.categoryId)?.name || 'Sin categoría'}</b></td>
                   {insights.months.map((m) => <td key={m}>{c.months[m] ? show(c.months[m]) : <span className="muted">—</span>}</td>)}

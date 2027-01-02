@@ -1,5 +1,6 @@
 import { dayMonth, money, shortDate, useData } from '../lib';
 import { Icon, Stat, Status } from '../ui';
+import { useSort } from '../sort';
 
 const monthName = (month) => new Intl.DateTimeFormat('es-PE', { month: 'short', year: '2-digit', timeZone: 'UTC' })
   .format(new Date(`${month}-01T00:00:00Z`));
@@ -42,6 +43,7 @@ function NetWorthChart({ rows, show }) {
 }
 
 export default function Wealth({ currency, goTo }) {
+  const sort = useSort();
   const { data, error } = useData([`/cashflow?currency=${currency}`, '/networth']);
   if (!data) return <Status error={error} />;
   const [flow, networth] = data;
@@ -50,6 +52,13 @@ export default function Wealth({ currency, goTo }) {
   const last = rows.at(-1);
   const yearAgo = rows[0];
   const short = flow.accounts.filter((a) => a.short);
+
+  const columns = {
+    name: ['Cuenta', (a) => a.name],
+    balance: ['Hoy', (a) => a.balance],
+    items: ['Pagos que vienen', (a) => (a.items.length ? a.items.reduce((sum, i) => sum + i.amount, 0) : null)],
+    projected: ['Esperado', (a) => a.projected],
+  };
 
   return (
     <>
@@ -74,9 +83,9 @@ export default function Wealth({ currency, goTo }) {
         <p className="muted">Saldo de hoy menos los recurrentes sin pagar y los pagos de tarjeta que vencen antes del fin del periodo.</p>
         <div className="scroll">
           <table className="flow">
-            <thead><tr><th>Cuenta</th><th>Hoy</th><th>Pagos que vienen</th><th>Esperado</th></tr></thead>
+            <thead><tr>{sort.heads(columns)}</tr></thead>
             <tbody>
-              {flow.accounts.map((a) => (
+              {sort.rows(flow.accounts, columns).map((a) => (
                 <tr key={a.accountId} className={a.short ? 'short' : ''}>
                   <td><b>{a.name}</b></td>
                   <td>{show(a.balance)}</td>

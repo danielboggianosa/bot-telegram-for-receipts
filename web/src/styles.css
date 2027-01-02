@@ -672,3 +672,17 @@ button.app-version:hover, .sidebar nav button.app-version:hover { background: tr
 .stepper { display: flex; align-items: center; gap: 0.25rem; min-width: 0; }
 .stepper button:disabled { opacity: 0.35; cursor: default; }
 @media (max-width: 767px) { .filters .stepper { flex: 1; } .stepper > :is(select, input) { flex: 1; min-width: 0; } }
+/* Detalle de una cuenta: en escritorio la tarjeta va a lo ancho, con sus datos en columnas. */
+.account-grid.single { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 768px) {
+  .account.wide-account .account-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 1.5rem; align-items: start; }
+  .wide-account .account-detail { margin: 0; }
+  .wide-account .card-statement { padding: 0 0 0 1.5rem; border-top: 0; border-left: 1px dashed var(--border); align-self: stretch; }
+}
+/* Encabezados que ordenan la tabla. */
+th button.sort, :is(main, .topbar) th button.sort:not(.link):not(.secondary) { display: inline-flex; align-items: center; gap: 0.35rem; height: auto; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: inherit; font: inherit; white-space: inherit; cursor: pointer; }
+th button.sort i { opacity: 0.4; font-size: 0.75em; }
+th button.sort:hover, th button.sort.active, :is(main, .topbar) th button.sort.active:not(.link):not(.secondary), :is(main, .topbar) th button.sort:hover:not(.link):not(.secondary) { background: transparent; color: var(--link); }
+th button.sort.active i { opacity: 1; }
+.sort-select { display: none; }
+@media (max-width: 767px) { .sort-select { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; font-size: 0.85rem; } .sort-select select { flex: 1; min-width: 0; } }

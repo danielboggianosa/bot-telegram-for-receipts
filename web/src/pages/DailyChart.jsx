@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { money, shortDate, todayDate } from '../lib';
+import { useSort } from '../sort';
 
 // Etiquetas del eje: valores redondos para leer la escala sin esfuerzo.
 function niceMax(value) {
@@ -28,6 +29,7 @@ function withoutRecurring(day) {
 export default function DailyChart({ daily: allDays, names, currency, unit, skipRecurring = true }) {
   const [categoryId, setCategoryId] = useState('all');
   const [active, setActive] = useState(null);
+  const sort = useSort();
   const [hideRecurring, setHideRecurring] = useState(skipRecurring);
   const recurringTotal = allDays.reduce((a, d) => a + (d.recurring || 0), 0);
   const hiding = hideRecurring && recurringTotal > 0;
@@ -49,6 +51,7 @@ export default function DailyChart({ daily: allDays, names, currency, unit, skip
   const show = (cents) => money(cents, currency);
   const step = daily.length > 20 ? 5 : daily.length > 10 ? 2 : 1;
   const current = active === null ? null : daily[active];
+  const columns = { day: ['Día', (d) => d.date], spent: ['Gasto', amountOf] };
 
   return (
     <section className="card daily-chart">
@@ -100,8 +103,8 @@ export default function DailyChart({ daily: allDays, names, currency, unit, skip
         <details>
           <summary>Ver como tabla</summary>
           <table className="daily-table">
-            <thead><tr><th>Día</th><th>Gasto</th></tr></thead>
-            <tbody>{daily.filter((d, i) => values[i] > 0).map((day) => (
+            <thead><tr>{sort.heads(columns)}</tr></thead>
+            <tbody>{sort.rows(daily.filter((d, i) => values[i] > 0), columns).map((day) => (
               <tr key={day.date}><td>{weekday(day.date)} {shortDate(day.date)}</td><td>{show(amountOf(day))}</td></tr>
             ))}</tbody>
           </table>
