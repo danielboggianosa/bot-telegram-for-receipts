@@ -1,10 +1,12 @@
 import { byId, dayMonth, money, todayDate, useData } from '../lib';
 import { Bar, Icon, Status } from '../ui';
+import { useSort } from '../sort';
 import DailyChart from './DailyChart';
 import { byDay } from './daily';
 
 // Un presupuesto en su propia vista: resumen, gasto diario y sus movimientos.
 export default function BudgetDetail({ path, unit, onBack }) {
+  const sort = useSort();
   const { data, error } = useData([path, '/categories', '/accounts']);
   const back = <button type="button" className="link back" onClick={onBack}><Icon name="arrow-left" /> Volver a Presupuestos</button>;
   if (!data) return <>{back}<Status error={error} /></>;
@@ -16,6 +18,13 @@ export default function BudgetDetail({ path, unit, onBack }) {
   const today = todayDate();
   const daysLeft = today >= window.start && today <= window.end
     ? Math.round((Date.parse(`${window.end}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000) + 1 : 0;
+
+  const columns = {
+    date: ['Fecha', (t) => t.date],
+    detail: ['Detalle', (t) => t.merchant || t.note || 'Gasto'],
+    account: ['Cuenta', (t) => accountNames.get(t.accountId)?.name],
+    amount: ['Monto', (t) => t.amount, 'num'],
+  };
 
   return (
     <>
@@ -36,16 +45,16 @@ export default function BudgetDetail({ path, unit, onBack }) {
       <section className="card">
         <h2>Movimientos ({b.movements.length})</h2>
         {!b.movements.length ? <p className="muted">Todavía no hay gastos en este presupuesto.</p> : (
-          <div className="scroll"><table className="cards statement">
-            <thead><tr><th>Fecha</th><th>Detalle</th><th>Cuenta</th><th className="num">Monto</th></tr></thead>
-            <tbody>{b.movements.map((t) => (
+          <>{sort.select(columns)}<div className="scroll"><table className="cards statement">
+            <thead><tr>{sort.heads(columns)}</tr></thead>
+            <tbody>{sort.rows(b.movements, columns).map((t) => (
               <tr key={t._id}>
                 <td className="c-date">{t.date}</td><td className="c-detail">{t.merchant || t.note || 'Gasto'}</td>
                 <td className="c-category">{accountNames.get(t.accountId)?.name || '—'}</td>
                 <td className="num c-amount">{show(t.amount)}</td>
               </tr>
             ))}</tbody>
-          </table></div>
+          </table></div></>
         )}
       </section>
     </>

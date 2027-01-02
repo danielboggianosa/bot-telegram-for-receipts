@@ -7,6 +7,7 @@ import ReceiptViewer, { ReceiptDetail } from './ReceiptViewer';
 import SplitEditor, { hasEmptyRows, splitRow, unassigned } from './SplitEditor';
 import SharesEditor, { shareRow, sharesOf, splitEqually, toShares } from './SharesEditor';
 import { CategoryCell, Field, Icon, Modal, NewButton, RowAction, Status, formValues, useAction } from '../ui';
+import { useSort } from '../sort';
 
 const TYPES = { expense: 'Gasto', income: 'Ingreso', transfer: 'Transferencia' };
 const SIGNS = { expense: '−', income: '+', transfer: '', adjustment: '' };
@@ -171,6 +172,7 @@ function ReceiptPeek({ id }) {
 // Gastos fuera de presupuesto agrupados por categoría: ayuda a decidir si algo merece su propio presupuesto.
 // Un gasto dividido suma cada parte en su propia categoría.
 function OutsideSummary({ list, categoryNames }) {
+  const sort = useSort();
   const groups = new Map();
   for (const t of list.filter((x) => x.outside > 0)) {
     const parts = t.outsideParts || [{ categoryId: t.categoryId || null, amount: t.outside }];
@@ -185,12 +187,17 @@ function OutsideSummary({ list, categoryNames }) {
   }
   const rows = [...groups.values()].sort((a, b) => b.amount - a.amount);
   if (!rows.length) return null;
+  const columns = {
+    name: ['Categoría', (r) => r.name],
+    count: ['Gastos', (r) => r.count],
+    amount: ['Fuera de presupuesto', (r) => [r.currency, r.amount]],
+  };
   return (
     <div className="outside-summary">
       <p className="muted">Gastos que no entraron en ningún presupuesto ni recurrente de su periodo (solo tu parte, si fue compartido). Si una categoría se repite, quizá merece su propio presupuesto.</p>
       <table className="compact">
-        <thead><tr><th>Categoría</th><th>Gastos</th><th>Fuera de presupuesto</th></tr></thead>
-        <tbody>{rows.map((r) => <tr key={`${r.name}|${r.currency}|${r.amount}`}><td>{r.name}</td><td>{r.count}</td><td><b>{money(r.amount, r.currency)}</b></td></tr>)}</tbody>
+        <thead><tr>{sort.heads(columns)}</tr></thead>
+        <tbody>{sort.rows(rows, columns).map((r) => <tr key={`${r.name}|${r.currency}|${r.amount}`}><td>{r.name}</td><td>{r.count}</td><td><b>{money(r.amount, r.currency)}</b></td></tr>)}</tbody>
       </table>
     </div>
   );
@@ -214,6 +221,8 @@ export default function Transactions({ month }) {
   const [notice, setNotice] = useState('');
   const [run, actionError] = useAction();
   const [selected, setSelected] = useState(new Set());
+  const listSort = useSort();
+  const pendingSort = useSort();
   if (!data) return <Status error={error} />;
   const [list, pending, accounts, categories, { plans: recurring }] = data;
   const accountNames = byId(accounts);
@@ -284,12 +293,22 @@ export default function Transactions({ month }) {
   const sameCurrency = new Set(chosen.map((t) => t.currency)).size === 1 ? chosen[0]?.currency : null;
   const onlyExpenses = chosen.length > 0 && chosen.every((t) => t.type === 'expense');
 
-  const table = (rows, selectable = false) => (
-    <div className="scroll"><table className="cards movements">
+  const columns = {
+    date: ['Fecha', (t) => t.date],
+    type: ['Tipo', (t) => LABELS[t.type]],
+    merchant: ['Comercio', (t) => t.merchant],
+    note: ['Detalle', (t) => t.note],
+    category: ['Categoría', (t) => categoryNames.get(t.splits?.[0]?.categoryId || t.categoryId)?.name],
+    account: ['Cuenta', (t) => accountNames.get(t.accountId)?.name],
+    amount: ['Monto', (t) => [t.currency, t.amount], 'num'],
+  };
+
+  const table = (rows, selectable = false, sort = selectable ? listSort : pendingSort) => (
+    <>{sort.select(columns)}<div className="scroll"><table className="cards movements">
       <thead><tr>{selectable && <th className="c-pick"><input type="checkbox" aria-label="Elegir todos"
         checked={editable.length > 0 && chosen.length === editable.length}
-        onChange={() => setSelected(chosen.length === editable.length ? new Set() : new Set(editable.map((t) => t._id)))} /></th>}<th>Fecha</th><th>Tipo</th><th>Comercio</th><th>Detalle</th><th>Categoría</th><th>Cuenta</th><th className="num">Monto</th><th className="actions-head">Acciones</th></tr></thead>
-      <tbody>{rows.map((t) => (
+        onChange={() => setSelected(chosen.length === editable.length ? new Set() : new Set(editable.map((t) => t._id)))} /></th>}{sort.heads(columns)}<th className="actions-head">Acciones</th></tr></thead>
+      <tbody>{sort.rows(rows, columns).map((t) => (
         <tr key={t._id} className={selected.has(t._id) ? 'selected' : ''}>
           {selectable && <td className="c-pick">{t.type !== 'adjustment' && (
             <input type="checkbox" aria-label={`Elegir ${t.merchant || t.note || t.date}`} checked={selected.has(t._id)} onChange={() => toggle(t._id)} />)}</td>}
@@ -311,7 +330,7 @@ export default function Transactions({ month }) {
           </td>
         </tr>
       ))}</tbody>
-    </table></div>
+    </table></div></>
   );
 
   return (

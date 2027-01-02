@@ -3,6 +3,7 @@ import AmountInput from '../AmountInput';
 import { amountToCents } from '../amount';
 import { api, byId, dayMonth, money, todayDate, useData } from '../lib';
 import { Bar, Field, Modal, NewButton, RowAction, Stat, Status, formValues, useAction } from '../ui';
+import { useSort } from '../sort';
 import LinkPayment from './LinkPayment';
 
 const STATUS = { paid: 'Pagado', due: 'Pendiente', review: 'Por revisar' };
@@ -78,6 +79,8 @@ function PayForm({ plan, month, accounts, onSave, onCancel }) {
 
 export default function Recurring({ month, period }) {
   const range = period ? `period=${period.id}` : `month=${month}`;
+  const sort = useSort();
+  const historySort = useSort();
   const { data, error, reload } = useData([`/recurring?${range}`, '/accounts', '/categories']);
   const scope = period ? 'del periodo' : 'del mes';
   const span = period ? `${dayMonth(period.start)} al ${dayMonth(period.end)}` : month;
@@ -110,6 +113,20 @@ export default function Recurring({ month, period }) {
       <RowAction icon="trash" label="Eliminar" tone="danger" onClick={() => remove(plan)} />
     </>
   );
+
+  const columns = {
+    due: [period ? 'Cobro' : 'Día', (i) => (period ? i.due : plans.get(i.id).day)],
+    status: ['Estado', (i) => (i.paidBefore ? 'Pagado antes' : STATUS[i.status])],
+    name: ['Nombre', (i) => plans.get(i.id).name],
+    category: ['Categoría', (i) => categoryNames.get(plans.get(i.id).categoryId)?.name],
+    usual: ['Habitual', (i) => [plans.get(i.id).currency, plans.get(i.id).amount]],
+    paid: ['Pagado', (i) => (i.status === 'paid' ? [plans.get(i.id).currency, i.paid] : null), 'num'],
+  };
+  const historyColumns = {
+    name: ['Recurrente', (row) => plans.get(row.id).name],
+    ...Object.fromEntries(report.months.map((month, index) => [month, [monthName(month),
+      (row) => (row.months[index].status === 'paid' ? row.months[index].paid : null)]])),
+  };
 
   return (
     <>
@@ -144,9 +161,9 @@ export default function Recurring({ month, period }) {
       <section className="card">
         <h2>Recurrentes {period ? `del ${span}` : `de ${month}`}</h2>
         {!report.items.length ? <p className="muted">No hay recurrentes en este {period ? 'periodo' : 'mes'}. Créalos aquí o marca un gasto como recurrente en Movimientos.</p> : (
-          <div className="scroll"><table className="cards movements">
-            <thead><tr><th>{period ? 'Cobro' : 'Día'}</th><th>Estado</th><th>Nombre</th><th>Categoría</th><th>Habitual</th><th className="num">Pagado</th><th className="actions-head">Acciones</th></tr></thead>
-            <tbody>{report.items.map((item) => {
+          <>{sort.select(columns)}<div className="scroll"><table className="cards movements">
+            <thead><tr>{sort.heads(columns)}<th className="actions-head">Acciones</th></tr></thead>
+            <tbody>{sort.rows(report.items, columns).map((item) => {
               const plan = plans.get(item.id);
               return (
                 <tr key={`${item.id}-${item.due || ''}`}>
@@ -163,7 +180,7 @@ export default function Recurring({ month, period }) {
                 </tr>
               );
             })}</tbody>
-          </table></div>
+          </table></div></>
         )}
         {report.items.some((i) => i.status === 'review') && <p className="muted">Los pagos «Por revisar» se confirman en Movimientos.</p>}
         {period && report.items.length > 0 && <p className="muted">Un pago cuenta para el cobro del mes de su fecha: lo que pagues en noviembre no marca como pagado el cobro de diciembre.{report.items.some((i) => i.paidBefore) && ' «Pagado antes» se pagó antes de este periodo y no suma en sus totales.'}</p>}
@@ -173,9 +190,9 @@ export default function Recurring({ month, period }) {
         <section className="card">
           <h2>Mes a mes</h2>
           <div className="scroll"><table className="history">
-            <thead><tr><th>Recurrente</th>{report.months.map((m) => <th key={m}>{monthName(m)}</th>)}</tr></thead>
+            <thead><tr>{historySort.heads(historyColumns)}</tr></thead>
             <tbody>
-              {report.history.map((row) => {
+              {historySort.rows(report.history, historyColumns).map((row) => {
                 const plan = plans.get(row.id);
                 return (
                   <tr key={row.id}>

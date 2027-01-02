@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, dayMonth, getToken, money, useData } from '../lib';
 import { Field, Icon, Status, useAction } from '../ui';
+import { useSort } from '../sort';
 
 const STATUS = {
   new: { label: 'Nuevo', tone: 'due' },
@@ -25,6 +26,7 @@ async function preview(file, accountId, invert, password) {
 }
 
 export default function Statements({ goTo }) {
+  const sort = useSort();
   const { data, error } = useData(['/accounts', '/categories']);
   const [accountId, setAccountId] = useState('');
   const [file, setFile] = useState(null);
@@ -57,6 +59,12 @@ export default function Statements({ goTo }) {
       include: ['new', 'unassigned', 'transfer'].includes(r.status),
     })));
   });
+  const columns = {
+    date: ['Fecha', ({ r }) => r.date],
+    detail: ['Detalle del banco', ({ r }) => r.description],
+    amount: ['Monto', ({ r }) => r.amount],
+    status: ['Estado', ({ r }) => STATUS[r.status].label],
+  };
   const change = (index, patch) => setRows(rows.map((r, i) => (i === index ? { ...r, ...patch } : r)));
   // Un estado de cuenta pasado solo agrega movimientos nuevos: no cambia los ya registrados.
   const actionableStatus = (r) => (historical ? ['new'] : ['new', 'unassigned', 'transfer']).includes(r.status);
@@ -126,9 +134,9 @@ export default function Statements({ goTo }) {
           </div>
           <div className="scroll">
             <table className="statement-import">
-              <thead><tr><th aria-label="Elegir" /><th>Fecha</th><th>Detalle del banco</th><th>Monto</th><th>Estado</th><th>Registrar como</th></tr></thead>
+              <thead><tr><th aria-label="Elegir" />{sort.heads(columns)}<th>Registrar como</th></tr></thead>
               <tbody>
-                {rows.map((r, i) => {
+                {sort.rows(rows.map((r, i) => ({ r, i })), columns).map(({ r, i }) => {
                   const actionable = actionableStatus(r);
                   const others = result.transferAccounts;
                   return (

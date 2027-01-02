@@ -2,15 +2,25 @@ import { useState } from 'react';
 import { count, useData } from '../lib';
 import ReceiptViewer from './ReceiptViewer';
 import { Bar, RowAction, Stat, Status } from '../ui';
+import { useSort } from '../sort';
 
 const STATUS = { saved: 'Registrado', unreadable: 'Ilegible', duplicate: 'Repetido', error: 'Falló' };
 
 export default function Usage({ month }) {
+  const sort = useSort();
   const { data, error } = useData([`/usage?month=${month}`]);
   const [receiptId, setReceiptId] = useState(null);
   if (!data) return <Status error={error} />;
   const [report] = data;
   const max = Math.max(...report.byMonth.map((m) => m.total), 1);
+
+  const columns = {
+    date: ['Fecha', (e) => e.date],
+    merchant: ['Comercio', (e) => e.merchant],
+    status: ['Resultado', (e) => STATUS[e.status]],
+    input: ['Entrada · salida', (e) => [e.input, e.output]],
+    total: ['Total', (e) => e.total, 'num'],
+  };
 
   return (
     <>
@@ -30,9 +40,9 @@ export default function Usage({ month }) {
       <section className="card">
         <h2>Análisis de {month}</h2>
         {!report.entries.length ? <p className="muted">No hay análisis medidos este mes.</p> : (
-          <div className="scroll"><table className="cards">
-            <thead><tr><th>Fecha</th><th>Comercio</th><th>Resultado</th><th>Entrada · salida</th><th className="num">Total</th><th className="actions-head">Acciones</th></tr></thead>
-            <tbody>{report.entries.map((e) => (
+          <>{sort.select(columns)}<div className="scroll"><table className="cards">
+            <thead><tr>{sort.heads(columns)}<th className="actions-head">Acciones</th></tr></thead>
+            <tbody>{sort.rows(report.entries, columns).map((e) => (
               <tr key={e._id}>
                 <td className="c-date">{e.date}</td>
                 <td className="c-detail">{e.merchant || 'Sin identificar'}</td>
@@ -42,7 +52,7 @@ export default function Usage({ month }) {
                 <td className="c-actions">{e.receiptId && <div className="row-actions"><RowAction icon="receipt" label="Comprobante" onClick={() => setReceiptId(e.receiptId)} /></div>}</td>
               </tr>
             ))}</tbody>
-          </table></div>
+          </table></div></>
         )}
       </section>
 
