@@ -3,6 +3,14 @@
 // Las pruebas fallan si no coinciden. Usa 2.x.0 para funciones nuevas y 2.x.y para arreglos.
 export const CHANGELOG = [
   {
+    version: '2.21.1',
+    date: '2027-01-01',
+    items: [
+      'En computadora, la tarjeta de detalles de una cuenta se muestra a lo ancho.',
+      'Las tarjetas de cuentas ya no aparecen todas resaltadas.',
+    ],
+  },
+  {
     version: '2.21.0',
     date: '2027-01-01',
     items: [

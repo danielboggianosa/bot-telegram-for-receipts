@@ -47,7 +47,7 @@ const Action = ({ icon, label, ...props }) => (
 );
 
 // Todas las tarjetas comparten estructura: título, monto, detalle y acciones al pie.
-function AccountCard({ account: a, names, statement: s, onView, onAdjust, onLimit, onToggle, onDates, onPay, onRename, onLoanPay, onSchedule }) {
+function AccountCard({ account: a, names, statement: s, onView, onAdjust, onLimit, onToggle, onDates, onPay, onRename, onLoanPay, onSchedule, wide }) {
   const { tone, icon } = STYLES[a.kind];
   const { credit } = a;
   // Se redondea hacia abajo para no mostrar 100 % mientras quede línea disponible.
@@ -58,7 +58,7 @@ function AccountCard({ account: a, names, statement: s, onView, onAdjust, onLimi
   const methods = (a.paymentMethods || []).join(', ');
 
   return (
-    <article className={`card account ${tone} ${a.archived ? 'archived' : ''} ${open ? 'selected' : ''}`}>
+    <article className={`card account ${tone} ${a.archived ? 'archived' : ''} ${wide ? 'wide-account' : ''}`}>
       <div className="account-body">
         <header>
           <div>
@@ -423,7 +423,7 @@ export default function Accounts({ month }) {
   });
 
   const card = (a, onView) => (
-    <AccountCard key={a._id} account={a} statement={statements.get(a._id)}
+    <AccountCard key={a._id} wide={!onView} account={a} statement={statements.get(a._id)}
       onPay={() => setPaying(a)} onDates={() => setDating(a)} onRename={() => setRenaming(a)} onLoanPay={() => setLoanPaying(a)} onSchedule={() => setScheduling(a)}
       onView={onView} names={names} onAdjust={() => adjust(a)} onLimit={() => setLimiting(a)} onToggle={() => toggle(a)} />
   );
@@ -487,7 +487,7 @@ export default function Accounts({ month }) {
         // Una cuenta en su propia vista: sus datos, los gráficos y los movimientos.
         <>
           <button type="button" className="link back" onClick={() => setSelectedId('')}><Icon name="arrow-left" /> Volver a Cuentas</button>
-          <section className="account-grid">{card(selected)}</section>
+          <section className="account-grid single">{card(selected)}</section>
           <Statement key={`${selected._id}-${version}`} account={selected} accounts={accounts} month={month} />
         </>
       ) : (

@@ -672,3 +672,10 @@ button.app-version:hover, .sidebar nav button.app-version:hover { background: tr
 .stepper { display: flex; align-items: center; gap: 0.25rem; min-width: 0; }
 .stepper button:disabled { opacity: 0.35; cursor: default; }
 @media (max-width: 767px) { .filters .stepper { flex: 1; } .stepper > :is(select, input) { flex: 1; min-width: 0; } }
+/* Detalle de una cuenta: en escritorio la tarjeta va a lo ancho, con sus datos en columnas. */
+.account-grid.single { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 768px) {
+  .account.wide-account .account-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 1.5rem; align-items: start; }
+  .wide-account .account-detail { margin: 0; }
+  .wide-account .card-statement { padding: 0 0 0 1.5rem; border-top: 0; border-left: 1px dashed var(--border); align-self: stretch; }
+}
